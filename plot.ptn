@@ -1,0 +1,43 @@
+import game
+let _fig = Screen(320, 240)
+_fig.fill("white")
+def title(t):
+    _fig.text(12, 20, t, "black")
+def _range(values):
+    if (len(values) == 0):
+        error("there is nothing to plot")
+    let low = min(min(values), 0)
+    let high = max(max(values), 0)
+    if (low == high):
+        high = low + 1
+    _fig.line(30, 30, 30, 220, "gray")
+    _fig.text(4, 44, str(round(high, 1)), "gray")
+    _fig.text(4, 236, str(round(low, 1)), "gray")
+    return [low, high]
+def _height(v, limits):
+    return 220 - (v - limits[0]) * 180 / (limits[1] - limits[0])
+def plot(values):
+    let limits = _range(values)
+    let step = 270 / max(len(values) - 1, 1)
+    for (let i = 0, i < len(values), i++):
+        let y = _height(values[i], limits)
+        _fig.circle(35 + i * step, y, 4, "blue")
+        if (i > 0):
+            _fig.line(35 + (i - 1) * step, _height(values[i - 1], limits), 35 + i * step, y, "blue")
+def bar(values):
+    let limits = _range(values)
+    let width = 280 / len(values)
+    let zero = _height(0, limits)
+    for (let i = 0, i < len(values), i++):
+        let y = _height(values[i], limits)
+        _fig.rect(35 + i * width, min(y, zero), width * 0.7, abs(zero - y), "orange")
+def scatter(xs, ys):
+    let limits = _range(ys)
+    let start = min(xs)
+    let span = max(xs) - start
+    if (span == 0):
+        span = 1
+    for (let i = 0, i < len(xs), i++):
+        _fig.circle(35 + (xs[i] - start) * 270 / span, _height(ys[i], limits), 4, "red")
+def show():
+    return

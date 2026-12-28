@@ -1,0 +1,318 @@
+# A small SQL subset stored in a JSON file. It is not the real SQLite.
+import json
+
+def sql_open(path):
+    let tables = {}
+    if (file_exists(path)):
+        tables = from_json(readfile(path))
+    return {"path": path, "tables": tables}
+
+def _sql_tokens(q):
+    let out = []
+    let i = 0
+    let n = len(q)
+    while (i < n):
+        let c = q[i]
+        if (c in " \t\n\r;"):
+            i++
+        elif (c == "'"):
+            let text = ""
+            i++
+            let closed = False
+            while (i < n and not closed):
+                if (q[i] != "'"):
+                    text += q[i]
+                    i++
+                elif (i + 1 < n and q[i + 1] == "'"):
+                    text += "'"
+                    i += 2
+                else:
+                    closed = True
+                    i++
+            if (not closed):
+                error("SQL: missing closing quote")
+            out.append(["text", text])
+        elif (c in "(),*?="):
+            out.append(["sign", c])
+            i++
+        elif (c in "<>!"):
+            let op = c
+            i++
+            if (i < n and q[i] in "=>"):
+                op += q[i]
+                i++
+            out.append(["sign", op])
+        else:
+            let word = ""
+            while (i < n and q[i] not in " \t\n\r;(),*?=<>!'"):
+                word += q[i]
+                i++
+            out.append(["word", word])
+    return out
+
+def _sql_peek(s):
+    if (s["pos"] >= len(s["tokens"])):
+        return ""
+    let t = s["tokens"][s["pos"]]
+    if (t[0] == "text"):
+        return "'"
+    return t[1].lower()
+
+def _sql_accept(s, word):
+    if (_sql_peek(s) == word):
+        s["pos"] += 1
+        return True
+    return False
+
+def _sql_expect(s, word):
+    if (not _sql_accept(s, word)):
+        error("SQL: expected " + word.upper())
+
+def _sql_name(s):
+    let p = s["pos"]
+    if (p >= len(s["tokens"]) or s["tokens"][p][0] != "word"):
+        error("SQL: expected a name")
+    s["pos"] += 1
+    return s["tokens"][p][1]
+
+def _sql_value(s):
+    let p = s["pos"]
+    if (p >= len(s["tokens"])):
+        error("SQL: expected a value")
+    let t = s["tokens"][p]
+    s["pos"] += 1
+    if (t[0] == "text"):
+        return t[1]
+    if (t[1] == "?"):
+        let k = s["used"]
+        if (k >= len(s["params"])):
+            error("SQL: not enough parameters")
+        s["used"] += 1
+        return s["params"][k]
+    let digits = t[1]
+    if (digits[0] == "-"):
+        digits = digits[1:]
+    if (not digits.replace(".", "").isdigit()):
+        error("SQL: put texts inside ' ': " + t[1])
+    if ("." in digits):
+        return float(t[1])
+    return int(t[1])
+
+def _sql_table(s, db):
+    let name = _sql_name(s)
+    if (name not in db["tables"]):
+        error("SQL: no such table: " + name)
+    return db["tables"][name]
+
+def _sql_column(table, name):
+    if (name not in table["columns"]):
+        error("SQL: no such column: " + name)
+    return name
+
+# conditions: groups joined by OR, each group joined by AND
+def _sql_where(s, table):
+    if (not _sql_accept(s, "where")):
+        return []
+    let groups = [[]]
+    while (True):
+        let column = _sql_column(table, _sql_name(s))
+        let op = _sql_peek(s)
+        if (op not in ["=", "!=", "<>", "<", ">", "<=", ">="]):
+            error("SQL: expected a comparison")
+        s["pos"] += 1
+        groups[-1].append([column, op, _sql_value(s)])
+        if (_sql_accept(s, "or")):
+            groups.append([])
+        elif (not _sql_accept(s, "and")):
+            break
+    return groups
+
+def _sql_test(row, c):
+    let a = row[c[0]]
+    let op = c[1]
+    if (op == "="):
+        return a == c[2]
+    if (op == "!=" or op == "<>"):
+        return a != c[2]
+    if (op == "<"):
+        return a < c[2]
+    if (op == ">"):
+        return a > c[2]
+    if (op == "<="):
+        return a <= c[2]
+    return a >= c[2]
+
+def _sql_match(row, groups):
+    if (len(groups) == 0):
+        return True
+    for group in groups:
+        let ok = True
+        for c in group:
+            if (not _sql_test(row, c)):
+                ok = False
+                break
+        if (ok):
+            return True
+    return False
+
+def _sql_end(s):
+    if (s["pos"] < len(s["tokens"])):
+        error("SQL: not supported near " + s["tokens"][s["pos"]][1])
+    if (s["used"] != len(s["params"])):
+        error("SQL: too many parameters")
+
+def _sql_save(db):
+    writefile(db["path"], to_json(db["tables"]))
+
+def _sql_select(s, db):
+    let wanted = []
+    let counting = False
+    if (_sql_accept(s, "count")):
+        _sql_expect(s, "(")
+        _sql_expect(s, "*")
+        _sql_expect(s, ")")
+        counting = True
+    elif (not _sql_accept(s, "*")):
+        wanted.append(_sql_name(s))
+        while (_sql_accept(s, ",")):
+            wanted.append(_sql_name(s))
+    _sql_expect(s, "from")
+    let table = _sql_table(s, db)
+    for name in wanted:
+        let checked = _sql_column(table, name)
+    let groups = _sql_where(s, table)
+    let order = ""
+    let down = False
+    if (_sql_accept(s, "order")):
+        _sql_expect(s, "by")
+        order = _sql_column(table, _sql_name(s))
+        if (_sql_accept(s, "desc")):
+            down = True
+        else:
+            let plain = _sql_accept(s, "asc")
+    let limit = -1
+    if (_sql_accept(s, "limit")):
+        limit = _sql_value(s)
+    _sql_end(s)
+    let rows = [r for r in table["rows"] if _sql_match(r, groups)]
+    if (counting):
+        return len(rows)
+    if (order != ""):
+        rows.sort(key=lambda r: r[order], reverse=down)
+    if (limit >= 0):
+        rows = rows[0:limit]
+    if (len(wanted) == 0):
+        wanted = table["columns"]
+    let result = []
+    for r in rows:
+        let one = {}
+        for name in wanted:
+            one[name] = r[name]
+        result.append(one)
+    return result
+
+def sql(db, query, params=[]):
+    let s = {"tokens": _sql_tokens(query), "pos": 0, "params": params, "used": 0}
+    let tables = db["tables"]
+    if (_sql_accept(s, "select")):
+        return _sql_select(s, db)
+    if (_sql_accept(s, "create")):
+        _sql_expect(s, "table")
+        let optional = False
+        if (_sql_accept(s, "if")):
+            _sql_expect(s, "not")
+            _sql_expect(s, "exists")
+            optional = True
+        let name = _sql_name(s)
+        _sql_expect(s, "(")
+        let columns = []
+        while (True):
+            columns.append(_sql_name(s))
+            # column types are accepted and ignored
+            while (_sql_peek(s) not in [",", ")", ""]):
+                if (_sql_peek(s) == "("):
+                    error("SQL: not supported in a column: (")
+                s["pos"] += 1
+            if (not _sql_accept(s, ",")):
+                break
+        _sql_expect(s, ")")
+        _sql_end(s)
+        if (name in tables):
+            if (optional):
+                return 0
+            error("SQL: table already exists: " + name)
+        tables[name] = {"columns": columns, "rows": []}
+        _sql_save(db)
+        return 0
+    if (_sql_accept(s, "drop")):
+        _sql_expect(s, "table")
+        let name = _sql_name(s)
+        _sql_end(s)
+        if (name not in tables):
+            error("SQL: no such table: " + name)
+        tables.pop(name)
+        _sql_save(db)
+        return 0
+    if (_sql_accept(s, "insert")):
+        _sql_expect(s, "into")
+        let table = _sql_table(s, db)
+        let columns = table["columns"]
+        if (_sql_accept(s, "(")):
+            columns = [_sql_column(table, _sql_name(s))]
+            while (_sql_accept(s, ",")):
+                columns.append(_sql_column(table, _sql_name(s)))
+            _sql_expect(s, ")")
+        _sql_expect(s, "values")
+        let added = []
+        while (True):
+            _sql_expect(s, "(")
+            let values = [_sql_value(s)]
+            while (_sql_accept(s, ",")):
+                values.append(_sql_value(s))
+            _sql_expect(s, ")")
+            if (len(values) != len(columns)):
+                error("SQL: the number of values does not match the columns")
+            let row = {}
+            for name in table["columns"]:
+                row[name] = ""
+            for name, value in zip(columns, values):
+                row[name] = value
+            added.append(row)
+            if (not _sql_accept(s, ",")):
+                break
+        _sql_end(s)
+        for row in added:
+            table["rows"].append(row)
+        _sql_save(db)
+        return len(added)
+    if (_sql_accept(s, "update")):
+        let table = _sql_table(s, db)
+        _sql_expect(s, "set")
+        let changes = []
+        while (True):
+            let column = _sql_column(table, _sql_name(s))
+            _sql_expect(s, "=")
+            changes.append([column, _sql_value(s)])
+            if (not _sql_accept(s, ",")):
+                break
+        let groups = _sql_where(s, table)
+        _sql_end(s)
+        let count = 0
+        for row in table["rows"]:
+            if (_sql_match(row, groups)):
+                for column, value in changes:
+                    row[column] = value
+                count++
+        _sql_save(db)
+        return count
+    if (_sql_accept(s, "delete")):
+        _sql_expect(s, "from")
+        let table = _sql_table(s, db)
+        let groups = _sql_where(s, table)
+        _sql_end(s)
+        let kept = [r for r in table["rows"] if not _sql_match(r, groups)]
+        let count = len(table["rows"]) - len(kept)
+        table["rows"] = kept
+        _sql_save(db)
+        return count
+    error("SQL: use SELECT, INSERT, UPDATE, DELETE, CREATE TABLE or DROP TABLE")

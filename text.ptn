@@ -1,0 +1,58 @@
+def join(items, sep):
+    let r = ""
+    for (let i = 0, i < len(items), i++):
+        if (i > 0):
+            r = r + sep
+        r = r + str(items[i])
+    return r
+def repeat(s, n):
+    let r = ""
+    for (let i = 0, i < n, i++):
+        r = r + s
+    return r
+def starts_with(s, p):
+    if (len(p) > len(s)):
+        return False
+    for (let i = 0, i < len(p), i++):
+        if (s[i] != p[i]):
+            return False
+    return True
+def ends_with(s, part):
+    return s.endswith(part)
+def capitalize(s):
+    return s[:1].upper() + s[1:].lower()
+def capwords(s):
+    return " ".join([capitalize(w) for w in s.split(" ") if w != ""])
+def swapcase(s):
+    let out = ""
+    for c in s:
+        out += c.lower() if c == c.upper() else c.upper()
+    return out
+def ljust(s, width, fill=" "):
+    return s + fill * (width - len(s))
+def rjust(s, width, fill=" "):
+    return fill * (width - len(s)) + s
+def center(s, width, fill=" "):
+    let extra = max(width - len(s), 0)
+    let left = extra // 2 + (extra % 2) * (width % 2)
+    return fill * left + s + fill * (extra - left)
+def zfill(s, width):
+    if (s.startswith("-") or s.startswith("+")):
+        return s[0] + "0" * (width - len(s)) + s[1:]
+    return "0" * (width - len(s)) + s
+def reverse_text(s):
+    return s[::-1]
+def is_palindrome(s):
+    return s == s[::-1]
+def words(s):
+    return [w for w in s.replace("\n", " ").replace("\t", " ").split(" ") if w != ""]
+def lines(s):
+    let out = s.split("\n")
+    if (len(out) > 0 and out[-1] == ""):
+        out.pop()
+    return out
+def word_count(s):
+    let out = {}
+    for w in words(s):
+        out[w] = (out[w] if w in out else 0) + 1
+    return out

@@ -1,0 +1,25 @@
+import json
+def db_all(file):
+    if (not file_exists(file)):
+        return []
+    return from_json(readfile(file))
+def db_insert(file, row):
+    let rows = db_all(file)
+    rows.append(row)
+    writefile(file, to_json(rows))
+def db_find(file, key, value):
+    let found = []
+    for row in db_all(file):
+        if (row.get(key) == value):
+            found.append(row)
+    return found
+def db_delete(file, key, value):
+    let kept = []
+    let removed = 0
+    for row in db_all(file):
+        if (row.get(key) == value):
+            removed++
+        else:
+            kept.append(row)
+    writefile(file, to_json(kept))
+    return removed

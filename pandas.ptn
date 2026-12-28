@@ -1,0 +1,1070 @@
+# pandas written in Pristern. A missing value is the empty text ""
+import csv
+import json
+import datetime
+
+def _missing(v):
+    return is_text(v) and v == ""
+def _present(values):
+    return [v for v in values if not _missing(v)]
+def _numbers(values):
+    let out = _present(values)
+    for v in out:
+        if (not is_number(v)):
+            error("this needs a column of numbers")
+    return out
+def _is_numeric(values):
+    let found = False
+    for v in values:
+        if (not _missing(v)):
+            if (not is_number(v)):
+                return False
+            found = True
+    return found
+def _p_sum(values):
+    let t = 0
+    for v in _numbers(values):
+        t += v
+    return t
+def _p_mean(values):
+    let v = _numbers(values)
+    if (len(v) == 0):
+        return ""
+    return _p_sum(v) / len(v)
+def _p_var(values):
+    let v = _numbers(values)
+    if (len(v) < 2):
+        return ""
+    let m = _p_mean(v)
+    let t = 0
+    for x in v:
+        t += (x - m) ** 2
+    return t / (len(v) - 1)
+def _p_std(values):
+    let v = _p_var(values)
+    return "" if _missing(v) else sqrt(v)
+def _p_min(values):
+    let v = _present(values)
+    return "" if len(v) == 0 else _ordered(v)[0]
+def _p_max(values):
+    let v = _present(values)
+    return "" if len(v) == 0 else _ordered(v)[-1]
+def _p_quantile(values, q):
+    let v = _ordered(_numbers(values))
+    if (len(v) == 0):
+        return ""
+    let at = (len(v) - 1) * q
+    let low = int(floor(at))
+    let high = int(ceil(at))
+    return v[low] + (v[high] - v[low]) * (at - low)
+def _p_median(values):
+    return _p_quantile(values, 0.5)
+def _p_count(values):
+    return len(_present(values))
+def _p_first(values):
+    let v = _present(values)
+    return "" if len(v) == 0 else v[0]
+def _p_last(values):
+    let v = _present(values)
+    return "" if len(v) == 0 else v[-1]
+def _ordered(values):
+    let out = values[:]
+    out.sort()
+    return out
+def _unique(values):
+    let out = []
+    let seen = {}
+    for v in values:
+        let k = ("t" if is_text(v) else "n") + str(v)
+        if (k not in seen):
+            seen[k] = True
+            out.append(v)
+    return out
+def _aggregate(name, values):
+    if (not is_text(name)):
+        return name(values)
+    let table = {"sum": _p_sum, "mean": _p_mean, "min": _p_min, "max": _p_max, "count": _p_count, "median": _p_median, "std": _p_std, "var": _p_var, "first": _p_first, "last": _p_last, "nunique": lambda v: len(_unique(_present(v)))}
+    if (name not in table):
+        error("unknown aggregation: " + name)
+    let f = table[name]
+    return f(values)
+# positions of values in order; missing values go last
+def _order(values, ascending):
+    let good = [i for i, v in enumerate(values) if not _missing(v)]
+    let empty = [i for i, v in enumerate(values) if _missing(v)]
+    good.sort(key=lambda i: values[i], reverse=not ascending)
+    return good + empty
+def _pad(text, width):
+    return " " * (width - len(text)) + text
+def _cell(v):
+    if (_missing(v)):
+        return "NaN"
+    return str(v)
+def _wanted(x):
+    if (is_list(x)):
+        return x
+    return [x]
+
+class Series:
+    def init(self, values, name=""):
+        if (not is_list(values)):
+            error("a Series needs a list")
+        self.values = values
+        self.name = name
+    def size(self):
+        return len(self.values)
+    def len(self):
+        return len(self.values)
+    def tolist(self):
+        return self.values[:]
+    def get(self, i):
+        return self.values[i]
+    def sum(self):
+        return _p_sum(self.values)
+    def mean(self):
+        return _p_mean(self.values)
+    def median(self):
+        return _p_median(self.values)
+    def min(self):
+        return _p_min(self.values)
+    def max(self):
+        return _p_max(self.values)
+    def std(self):
+        return _p_std(self.values)
+    def var(self):
+        return _p_var(self.values)
+    def count(self):
+        return _p_count(self.values)
+    def quantile(self, q=0.5):
+        return _p_quantile(self.values, q)
+    def unique(self):
+        return _unique(self.values)
+    def nunique(self):
+        return len(_unique(_present(self.values)))
+    def mode(self):
+        let best = []
+        let times = 0
+        for v in _unique(_present(self.values)):
+            let n = self.values.count(v)
+            if (n > times):
+                best = [v]
+                times = n
+            elif (n == times):
+                best.append(v)
+        return _ordered(best)
+    def value_counts(self):
+        let keys = _unique(_present(self.values))
+        let counts = [self.values.count(k) for k in keys]
+        return [(keys[i], counts[i]) for i in _order(counts, False)]
+    def idxmax(self):
+        return self.values.index(self.max())
+    def idxmin(self):
+        return self.values.index(self.min())
+    def head(self, n=5):
+        return Series(self.values[:n], self.name)
+    def tail(self, n=5):
+        return Series(self.values[max(len(self.values) - n, 0):], self.name)
+    def map(self, f):
+        return Series([v if _missing(v) else f(v) for v in self.values], self.name)
+    def apply(self, f):
+        return self.map(f)
+    def _with(self, other, f):
+        let right = _aligned(other, len(self.values))
+        return Series(["" if _missing(a) or _missing(b) else f(a, b) for a, b in zip(self.values, right)], self.name)
+    def add(self, other):
+        return self._with(other, lambda a, b: a + b)
+    def sub(self, other):
+        return self._with(other, lambda a, b: a - b)
+    def mul(self, other):
+        return self._with(other, lambda a, b: a * b)
+    def div(self, other):
+        return self._with(other, lambda a, b: a / b)
+    def _test(self, other, f):
+        let right = _aligned(other, len(self.values))
+        return Series([False if _missing(a) or _missing(b) else f(a, b) for a, b in zip(self.values, right)], self.name)
+    def eq(self, other):
+        return self._test(other, lambda a, b: a == b)
+    def ne(self, other):
+        let same = self.eq(other)
+        return Series([not x for x in same.values], self.name)
+    def gt(self, other):
+        return self._test(other, lambda a, b: a > b)
+    def lt(self, other):
+        return self._test(other, lambda a, b: a < b)
+    def ge(self, other):
+        return self._test(other, lambda a, b: a >= b)
+    def le(self, other):
+        return self._test(other, lambda a, b: a <= b)
+    def isin(self, values):
+        return Series([v in values for v in self.values], self.name)
+    def between(self, low, high):
+        return Series([not _missing(v) and v >= low and v <= high for v in self.values], self.name)
+    def isna(self):
+        return Series([_missing(v) for v in self.values], self.name)
+    def fillna(self, value):
+        return Series([value if _missing(v) else v for v in self.values], self.name)
+    def dropna(self):
+        return Series(_present(self.values), self.name)
+    def abs(self):
+        return self.map(abs)
+    def round(self, digits=0):
+        return self.map(lambda v: round(v, digits))
+    def astype(self, kind):
+        if (kind == "int"):
+            return self.map(int)
+        if (kind == "float"):
+            return self.map(float)
+        if (kind == "str"):
+            return self.map(str)
+        error("the type must be int, float or str")
+    def cumsum(self):
+        let t = 0
+        let out = []
+        for v in self.values:
+            if (_missing(v)):
+                out.append("")
+            else:
+                t += v
+                out.append(t)
+        return Series(out, self.name)
+    def diff(self):
+        let a = self.values
+        return Series(["" if i == 0 or _missing(a[i]) or _missing(a[i - 1]) else a[i] - a[i - 1] for i in range(len(a))], self.name)
+    def shift(self, n=1):
+        let a = self.values
+        return Series([a[i - n] if i - n >= 0 and i - n < len(a) else "" for i in range(len(a))], self.name)
+    def sort_values(self, ascending=True):
+        return Series([self.values[i] for i in _order(self.values, ascending)], self.name)
+    def str_upper(self):
+        return self.map(lambda v: v.upper())
+    def str_lower(self):
+        return self.map(lambda v: v.lower())
+    def str_strip(self):
+        return self.map(lambda v: v.strip())
+    def str_contains(self, part):
+        return Series([not _missing(v) and part in v for v in self.values], self.name)
+    def str_len(self):
+        return self.map(len)
+    def prod(self):
+        let t = 1
+        for v in _numbers(self.values):
+            t *= v
+        return t
+    def sem(self):
+        return self.std() / sqrt(self.count())
+    def skew(self):
+        let v = _numbers(self.values)
+        let n = len(v)
+        if (n < 3):
+            return ""
+        let m = _p_mean(v)
+        let second = 0
+        let third = 0
+        for x in v:
+            second += (x - m) ** 2
+            third += (x - m) ** 3
+        if (second == 0):
+            return 0
+        return sqrt(n * (n - 1)) / (n - 2) * (third / n) / (second / n) ** 1.5
+    def _running(self, f):
+        let out = []
+        let have = False
+        let t = 0
+        for v in self.values:
+            if (_missing(v)):
+                out.append("")
+                continue
+            t = f(t, v) if have else v
+            have = True
+            out.append(t)
+        return Series(out, self.name)
+    def cummax(self):
+        return self._running(lambda a, b: max(a, b))
+    def cummin(self):
+        return self._running(lambda a, b: min(a, b))
+    def cumprod(self):
+        return self._running(lambda a, b: a * b)
+    def ffill(self):
+        let out = []
+        let last = ""
+        for v in self.values:
+            if (not _missing(v)):
+                last = v
+            out.append(last)
+        return Series(out, self.name)
+    def bfill(self):
+        let back = Series(self.values[::-1]).ffill()
+        return Series(back.values[::-1], self.name)
+    def interpolate(self):
+        let out = self.values[:]
+        let previous = -1
+        for i, v in enumerate(out):
+            if (_missing(v)):
+                continue
+            if (previous >= 0):
+                for j in range(previous + 1, i):
+                    out[j] = out[previous] + (v - out[previous]) * (j - previous) / (i - previous)
+            previous = i
+        if (previous >= 0):
+            for j in range(previous + 1, len(out)):
+                out[j] = out[previous]
+        return Series(out, self.name)
+    def pct_change(self):
+        let a = self.ffill().values
+        return Series(["" if i == 0 or _missing(a[i]) or _missing(a[i - 1]) else a[i] / a[i - 1] - 1 for i in range(len(a))], self.name)
+    def rank(self, method="average", ascending=True):
+        let order = [i for i in _order(self.values, ascending) if not _missing(self.values[i])]
+        let out = [""] * len(self.values)
+        let start = 0
+        let group = 0
+        while (start < len(order)):
+            let stop = start
+            while (stop + 1 < len(order) and self.values[order[stop + 1]] == self.values[order[start]]):
+                stop++
+            group++
+            for k in range(start, stop + 1):
+                if (method == "average"):
+                    out[order[k]] = (start + stop) / 2 + 1
+                elif (method == "min"):
+                    out[order[k]] = start + 1
+                elif (method == "max"):
+                    out[order[k]] = stop + 1
+                elif (method == "first"):
+                    out[order[k]] = k + 1
+                elif (method == "dense"):
+                    out[order[k]] = group
+                else:
+                    error("unknown rank method: " + method)
+            start = stop + 1
+        return Series(out, self.name)
+    def replace(self, old, new):
+        return Series([new if v in [old] else v for v in self.values], self.name)
+    def clip(self, lower, upper):
+        return self.map(lambda v: min(max(v, lower), upper))
+    def nlargest(self, n=5):
+        return self.sort_values(False).head(n)
+    def nsmallest(self, n=5):
+        return self.sort_values().head(n)
+    def notna(self):
+        return Series([not _missing(v) for v in self.values], self.name)
+    def mask(self, condition, value=""):
+        let flags = _aligned(condition, len(self.values))
+        return Series([value if flags[i] else v for i, v in enumerate(self.values)], self.name)
+    def keep(self, condition, value=""):
+        let flags = _aligned(condition, len(self.values))
+        return Series([v if flags[i] else value for i, v in enumerate(self.values)], self.name)
+    def both(self, other):
+        return Series([not not a and not not b for a, b in zip(self.values, _aligned(other, len(self.values)))], self.name)
+    def either(self, other):
+        return Series([not not a or not not b for a, b in zip(self.values, _aligned(other, len(self.values)))], self.name)
+    def invert(self):
+        return Series([not v for v in self.values], self.name)
+    def rolling(self, window, min_periods=-1):
+        return Rolling(self, window, window if min_periods < 0 else min_periods)
+    def str_replace(self, old, new):
+        return self.map(lambda v: v.replace(old, new))
+    def str_split(self, sep=" "):
+        return self.map(lambda v: v.split(sep))
+    def str_startswith(self, part):
+        return Series([not _missing(v) and v.startswith(part) for v in self.values], self.name)
+    def str_endswith(self, part):
+        return Series([not _missing(v) and v.endswith(part) for v in self.values], self.name)
+    def dt_year(self):
+        return self.map(lambda v: int(v[0:4]))
+    def dt_month(self):
+        return self.map(lambda v: int(v[5:7]))
+    def dt_day(self):
+        return self.map(lambda v: int(v[8:10]))
+    def dt_day_name(self):
+        return self.map(day_name)
+    def to_frame(self, name=""):
+        let data = {}
+        data[name if name != "" else (self.name if self.name != "" else "0")] = self.values
+        return DataFrame(data)
+    def describe(self):
+        return self.to_frame().describe()
+    def show(self):
+        for i, v in enumerate(self.values):
+            ptprint(str(i) + "  " + _cell(v))
+
+# a value or a Series, as a list of the given length
+def _aligned(other, n):
+    if (is_list(other)):
+        if (len(other) != n):
+            error("the lengths do not match")
+        return other
+    if (is_text(other) or is_number(other)):
+        return [other] * n
+    if (other.size() != n):
+        error("the lengths do not match")
+    return other.values
+
+class DataFrame:
+    def init(self, data, columns=[]):
+        self.names = []
+        self.data = {}
+        self.labels = []
+        self.label_name = ""
+        if (is_dict(data)):
+            let n = -1
+            for name in data:
+                let values = data[name]
+                if (n >= 0 and len(values) != n):
+                    error("the columns must have the same length")
+                n = len(values)
+                self.names.append(name)
+                self.data[name] = values[:]
+        elif (len(data) > 0 and is_dict(data[0])):
+            self.names = columns[:]
+            if (len(columns) == 0):
+                for record in data:
+                    for name in record:
+                        if (name not in self.names):
+                            self.names.append(name)
+            for name in self.names:
+                self.data[name] = [record[name] if name in record else "" for record in data]
+        else:
+            self.names = columns[:]
+            if (len(columns) == 0 and len(data) > 0):
+                self.names = [str(i) for i in range(len(data[0]))]
+            for row in data:
+                if (len(row) != len(self.names)):
+                    error("every row needs a value for every column")
+            for i, name in enumerate(self.names):
+                self.data[name] = [row[i] for row in data]
+    def columns(self):
+        return self.names[:]
+    def len(self):
+        if (len(self.names) == 0):
+            return 0
+        return len(self.data[self.names[0]])
+    def size(self):
+        return self.len() * len(self.names)
+    def shape(self):
+        return (self.len(), len(self.names))
+    def _check(self, name):
+        if (name not in self.data):
+            error("column not found: " + name)
+    def col(self, name):
+        self._check(name)
+        return Series(self.data[name][:], name)
+    def row(self, i):
+        let out = {}
+        for name in self.names:
+            out[name] = self.data[name][i]
+        return out
+    def rows(self):
+        return [self.row(i) for i in range(self.len())]
+    def values(self):
+        return [[self.data[name][i] for name in self.names] for i in range(self.len())]
+    def _take(self, positions):
+        let out = {}
+        for name in self.names:
+            let column = self.data[name]
+            out[name] = [column[i] for i in positions]
+        let frame = DataFrame(out)
+        if (len(self.labels) > 0):
+            frame.labels = [self.labels[i] for i in positions]
+            frame.label_name = self.label_name
+        return frame
+    def select(self, names):
+        let out = {}
+        for name in _wanted(names):
+            self._check(name)
+            out[name] = self.data[name]
+        return self._keep(DataFrame(out))
+    def drop(self, names):
+        let gone = _wanted(names)
+        for name in gone:
+            self._check(name)
+        return self.select([n for n in self.names if n not in gone])
+    def rename(self, names):
+        let out = {}
+        for name in self.names:
+            out[names[name] if name in names else name] = self.data[name]
+        return self._keep(DataFrame(out))
+    def assign(self, name, value):
+        let out = {}
+        for n in self.names:
+            out[n] = self.data[n]
+        if (is_list(value)):
+            out[name] = value
+        elif (is_text(value) or is_number(value)):
+            out[name] = [value] * self.len()
+        else:
+            let made = []
+            try:
+                made = _aligned(value, self.len())
+            except:
+                made = [value(r) for r in self.rows()]
+            out[name] = made
+        return self._keep(DataFrame(out))
+    def head(self, n=5):
+        return self._take(range(min(n, self.len())))
+    def tail(self, n=5):
+        return self._take(range(max(self.len() - n, 0), self.len()))
+    def slice(self, start, stop):
+        return self._take(range(self.len())[start:stop])
+    def iloc(self, i):
+        return self.row(i)
+    # keep the rows: give a Series of True/False, or a function of a row
+    def where(self, condition):
+        let keep = []
+        try:
+            keep = _aligned(condition, self.len())
+        except:
+            keep = [condition(r) for r in self.rows()]
+        return self._take([i for i, k in enumerate(keep) if k])
+    def sort_values(self, by, ascending=True):
+        let names = _wanted(by)
+        let ways = ascending if is_list(ascending) else [ascending] * len(names)
+        let positions = range(self.len())
+        for k in range(len(names) - 1, -1, -1):
+            self._check(names[k])
+            let column = self.data[names[k]]
+            let now = [column[i] for i in positions]
+            positions = [positions[j] for j in _order(now, ways[k])]
+        return self._take(positions)
+    def nlargest(self, n, column):
+        return self.sort_values(column, False).head(n)
+    def nsmallest(self, n, column):
+        return self.sort_values(column).head(n)
+    def _key(self, i, names):
+        return str([self.data[n][i] for n in names])
+    def drop_duplicates(self, subset=[]):
+        let names = self.names if len(subset) == 0 else subset
+        let seen = {}
+        let keep = []
+        for i in range(self.len()):
+            let k = self._key(i, names)
+            if (k not in seen):
+                seen[k] = True
+                keep.append(i)
+        return self._take(keep)
+    def dropna(self):
+        return self._take([i for i in range(self.len()) if len([n for n in self.names if _missing(self.data[n][i])]) == 0])
+    def fillna(self, value):
+        let out = {}
+        for name in self.names:
+            out[name] = [value if _missing(v) else v for v in self.data[name]]
+        return self._keep(DataFrame(out))
+    def isna(self):
+        let out = {}
+        for name in self.names:
+            out[name] = [_missing(v) for v in self.data[name]]
+        return DataFrame(out)
+    def _each(self, how, numeric):
+        let out = {}
+        for name in self.names:
+            if (not numeric or _is_numeric(self.data[name])):
+                out[name] = _aggregate(how, self.data[name])
+        return out
+    def sum(self):
+        return self._each("sum", True)
+    def mean(self):
+        return self._each("mean", True)
+    def median(self):
+        return self._each("median", True)
+    def std(self):
+        return self._each("std", True)
+    def var(self):
+        return self._each("var", True)
+    def min(self):
+        return self._each("min", True)
+    def max(self):
+        return self._each("max", True)
+    def count(self):
+        return self._each("count", False)
+    def nunique(self):
+        return self._each("nunique", False)
+    def describe(self):
+        let out = {"stat": ["count", "mean", "std", "min", "25%", "50%", "75%", "max"]}
+        for name in self.names:
+            let v = self.data[name]
+            if (_is_numeric(v)):
+                out[name] = [_p_count(v), _p_mean(v), _p_std(v), _p_min(v), _p_quantile(v, 0.25), _p_quantile(v, 0.5), _p_quantile(v, 0.75), _p_max(v)]
+        return DataFrame(out)
+    def corr(self):
+        let names = [n for n in self.names if _is_numeric(self.data[n])]
+        let out = {"column": names}
+        for a in names:
+            let result = []
+            for b in names:
+                let x = []
+                let y = []
+                for p, q in zip(self.data[a], self.data[b]):
+                    if (not _missing(p) and not _missing(q)):
+                        x.append(p)
+                        y.append(q)
+                let mx = _p_mean(x)
+                let my = _p_mean(y)
+                let top = 0
+                let left = 0
+                let right = 0
+                for p, q in zip(x, y):
+                    top += (p - mx) * (q - my)
+                    left += (p - mx) ** 2
+                    right += (q - my) ** 2
+                result.append("" if left == 0 or right == 0 else top / sqrt(left * right))
+            out[a] = result
+        return DataFrame(out)
+    def apply(self, f):
+        return Series([f(r) for r in self.rows()])
+    def groupby(self, by):
+        return GroupBy(self, _wanted(by))
+    def merge(self, other, on, how="inner"):
+        if (how not in ["inner", "left", "right", "outer"]):
+            error("how must be inner, left, right or outer")
+        let keys = _wanted(on)
+        for k in keys:
+            self._check(k)
+            other._check(k)
+        let index = {}
+        for j in range(other.len()):
+            let k = other._key(j, keys)
+            if (k not in index):
+                index[k] = []
+            index[k].append(j)
+        let pairs = []
+        let used = {}
+        if (how == "right"):
+            let mine = {}
+            for i in range(self.len()):
+                let k = self._key(i, keys)
+                if (k not in mine):
+                    mine[k] = []
+                mine[k].append(i)
+            for j in range(other.len()):
+                let k = other._key(j, keys)
+                if (k in mine):
+                    for i in mine[k]:
+                        pairs.append((i, j))
+                else:
+                    pairs.append((-1, j))
+        else:
+            for i in range(self.len()):
+                let k = self._key(i, keys)
+                if (k in index):
+                    for j in index[k]:
+                        pairs.append((i, j))
+                        used[str(j)] = True
+                elif (how != "inner"):
+                    pairs.append((i, -1))
+            if (how == "outer"):
+                for j in range(other.len()):
+                    if (str(j) not in used):
+                        pairs.append((-1, j))
+                pairs.sort(key=lambda p: [self.data[n][p[0]] if p[0] >= 0 else other.data[n][p[1]] for n in keys])
+        let out = {}
+        let theirs = [n for n in other.names if n not in keys]
+        for name in self.names:
+            let title = name + "_x" if name in theirs else name
+            if (name in keys):
+                out[title] = [self.data[name][i] if i >= 0 else other.data[name][j] for i, j in pairs]
+            else:
+                out[title] = [self.data[name][i] if i >= 0 else "" for i, j in pairs]
+        for name in theirs:
+            let title = name + "_y" if name in self.names else name
+            out[title] = [other.data[name][j] if j >= 0 else "" for i, j in pairs]
+        return DataFrame(out)
+    def pivot_table(self, index, columns, values, aggfunc="mean"):
+        self._check(index)
+        self._check(columns)
+        self._check(values)
+        let down = _ordered(_unique(self.data[index]))
+        let across = _ordered(_unique(self.data[columns]))
+        let out = {index: down}
+        for c in across:
+            let column = []
+            for d in down:
+                let found = [self.data[values][i] for i in range(self.len()) if self.data[index][i] == d and self.data[columns][i] == c]
+                column.append("" if len(found) == 0 else _aggregate(aggfunc, found))
+            out[str(c)] = column
+        return DataFrame(out)
+    def melt(self, id_vars, value_vars=[]):
+        let ids = _wanted(id_vars)
+        let others = value_vars if len(value_vars) > 0 else [n for n in self.names if n not in ids]
+        let out = {}
+        for n in ids:
+            out[n] = self.data[n] * len(others)
+        let names = []
+        let found = []
+        for n in others:
+            self._check(n)
+            for v in self.data[n]:
+                names.append(n)
+                found.append(v)
+        out["variable"] = names
+        out["value"] = found
+        return DataFrame(out)
+    def sample(self, n=1):
+        let positions = range(self.len())
+        let picked = []
+        for i in range(min(n, len(positions))):
+            let j = i + int(random() * (len(positions) - i))
+            positions[i], positions[j] = positions[j], positions[i]
+            picked.append(positions[i])
+        return self._take(picked)
+    def to_dict(self):
+        let out = {}
+        for name in self.names:
+            out[name] = self.data[name][:]
+        return out
+    def to_csv(self, path, sep=","):
+        writefile(path, to_csv([self.names] + self.values(), sep))
+    def show(self, limit=60):
+        let n = min(self.len(), limit)
+        let widths = []
+        for name in self.names:
+            let w = len(name)
+            for v in self.data[name][:n]:
+                w = max(w, len(_cell(v)))
+            widths.append(w)
+        let labels = self._labels()
+        let side = 0
+        for i in range(n):
+            side = max(side, len(str(labels[i])))
+        ptprint(" " * side + "".join(["  " + _pad(name, w) for name, w in zip(self.names, widths)]))
+        for i in range(n):
+            ptprint(_pad(str(labels[i]), side) + "".join(["  " + _pad(_cell(self.data[name][i]), w) for name, w in zip(self.names, widths)]))
+        if (n < self.len()):
+            ptprint("... " + str(self.len()) + " rows")
+
+    # ---- index: labels for the rows
+    def _labels(self):
+        if (len(self.labels) == self.len()):
+            return self.labels
+        return range(self.len())
+    def _keep(self, frame):
+        frame.labels = self.labels
+        frame.label_name = self.label_name
+        return frame
+    def set_index(self, name):
+        self._check(name)
+        let out = self.drop(name)
+        out.labels = self.data[name][:]
+        out.label_name = name
+        return out
+    def reset_index(self):
+        if (len(self.labels) == 0):
+            return self.select(self.names)
+        let out = {}
+        out[self.label_name if self.label_name != "" else "index"] = self.labels[:]
+        for name in self.names:
+            out[name] = self.data[name]
+        return DataFrame(out)
+    def index(self):
+        return self._labels()[:]
+    def _position(self, label):
+        let labels = self._labels()
+        if (label not in labels):
+            error("label not found: " + str(label))
+        return labels.index(label)
+    def loc(self, label, column=""):
+        if (is_list(label)):
+            return self._take([self._position(x) for x in label])
+        let i = self._position(label)
+        if (column == ""):
+            return self.row(i)
+        self._check(column)
+        return self.data[column][i]
+    def at(self, label, column):
+        return self.loc(label, column)
+    def set_value(self, label, column, value):
+        self._check(column)
+        self.data[column][self._position(label)] = value
+    def sort_index(self, ascending=True):
+        return self._take(_order(self._labels(), ascending))
+    # ---- cleaning and reshaping
+    def _columns(self, f):
+        let out = {}
+        for name in self.names:
+            out[name] = f(Series(self.data[name], name)).values
+        return self._keep(DataFrame(out))
+    def ffill(self):
+        return self._columns(lambda s: s.ffill())
+    def bfill(self):
+        return self._columns(lambda s: s.bfill())
+    def replace(self, old, new):
+        return self._columns(lambda s: s.replace(old, new))
+    def notna(self):
+        return self._columns(lambda s: s.notna())
+    def isnull(self):
+        return self.isna()
+    def astype(self, kinds):
+        let out = {}
+        for name in self.names:
+            out[name] = self.data[name]
+        if (is_text(kinds)):
+            for name in self.names:
+                out[name] = Series(self.data[name]).astype(kinds).values
+        else:
+            for name in kinds:
+                self._check(name)
+                out[name] = Series(self.data[name]).astype(kinds[name]).values
+        return self._keep(DataFrame(out))
+    def cumsum(self):
+        let numbers = self.select([n for n in self.names if _is_numeric(self.data[n])])
+        return numbers._columns(lambda s: s.cumsum())
+    def quantile(self, q=0.5):
+        let out = {}
+        for name in self.names:
+            if (_is_numeric(self.data[name])):
+                out[name] = _p_quantile(self.data[name], q)
+        return out
+    def prod(self):
+        let out = {}
+        for name in self.names:
+            if (_is_numeric(self.data[name])):
+                out[name] = Series(self.data[name]).prod()
+        return out
+    def transpose(self):
+        let labels = self._labels()
+        let out = {"column": self.names[:]}
+        for i in range(self.len()):
+            out[str(labels[i])] = [self.data[name][i] for name in self.names]
+        return DataFrame(out)
+    def value_counts(self, column):
+        return self.col(column).value_counts()
+    def isin(self, values):
+        return self._columns(lambda s: s.isin(values))
+    def info(self):
+        ptprint("rows: " + str(self.len()) + ", columns: " + str(len(self.names)))
+        for name in self.names:
+            let values = self.data[name]
+            let kind = "text"
+            if (_is_numeric(values)):
+                kind = "number"
+            ptprint("  " + name + "  " + str(len(_present(values))) + " non-null  " + kind)
+    def to_json(self, path=""):
+        let text = to_json(self.rows())
+        if (path != ""):
+            writefile(path, text)
+            return
+        return text
+    def to_markdown(self):
+        let lines = ["| " + " | ".join(self.names) + " |", "|" + "---|" * len(self.names)]
+        for i in range(self.len()):
+            lines.append("| " + " | ".join([_cell(self.data[n][i]) for n in self.names]) + " |")
+        return "\n".join(lines)
+
+class Rolling:
+    def init(self, series, window, need):
+        if (window < 1):
+            error("the window must be at least 1")
+        self.series = series
+        self.window = window
+        self.need = need
+    def _each(self, f):
+        let values = self.series.values
+        let out = []
+        for i in range(len(values)):
+            let part = _present(values[max(i - self.window + 1, 0):i + 1])
+            if (len(part) < self.need or len(part) == 0):
+                out.append("")
+            else:
+                out.append(f(part))
+        return Series(out, self.series.name)
+    def sum(self):
+        return self._each(_p_sum)
+    def mean(self):
+        return self._each(_p_mean)
+    def min(self):
+        return self._each(_p_min)
+    def max(self):
+        return self._each(_p_max)
+    def median(self):
+        return self._each(_p_median)
+    def std(self):
+        return self._each(_p_std)
+
+class GroupBy:
+    def init(self, frame, keys):
+        self.frame = frame
+        self.keys = keys
+        for k in keys:
+            frame._check(k)
+        let found = {}
+        let labels = []
+        let members = []
+        for i in range(frame.len()):
+            let k = frame._key(i, keys)
+            if (k not in found):
+                found[k] = len(labels)
+                labels.append([frame.data[n][i] for n in keys])
+                members.append([])
+            members[found[k]].append(i)
+        let order = range(len(labels))
+        order.sort(key=lambda g: labels[g])
+        self.labels = [labels[g] for g in order]
+        self.members = [members[g] for g in order]
+    def _build(self, plan):
+        let out = {}
+        for i, key in enumerate(self.keys):
+            out[key] = [label[i] for label in self.labels]
+        for title, column, how in plan:
+            let source = self.frame.data[column]
+            out[title] = [_aggregate(how, [source[i] for i in rows]) for rows in self.members]
+        return DataFrame(out)
+    def _all(self, how, numeric):
+        let names = [n for n in self.frame.names if n not in self.keys]
+        if (numeric):
+            names = [n for n in names if _is_numeric(self.frame.data[n])]
+        return self._build([(n, n, how) for n in names])
+    def sum(self):
+        return self._all("sum", True)
+    def mean(self):
+        return self._all("mean", True)
+    def median(self):
+        return self._all("median", True)
+    def std(self):
+        return self._all("std", True)
+    def var(self):
+        return self._all("var", True)
+    def min(self):
+        return self._all("min", False)
+    def max(self):
+        return self._all("max", False)
+    def count(self):
+        return self._all("count", False)
+    def first(self):
+        return self._all("first", False)
+    def last(self):
+        return self._all("last", False)
+    def nunique(self):
+        return self._all("nunique", False)
+    def size(self):
+        let out = self._build([])
+        return out.assign("size", [len(rows) for rows in self.members])
+    # agg({"age": "mean", "score": ["min", "max"]})
+    def agg(self, spec):
+        let plan = []
+        for column in spec:
+            self.frame._check(column)
+            if (is_list(spec[column])):
+                for how in spec[column]:
+                    plan.append((column + "_" + how, column, how))
+            else:
+                plan.append((column, column, spec[column]))
+        return self._build(plan)
+
+def _value(s):
+    let t = s.strip()
+    if (t == "" or t == "NaN"):
+        return ""
+    try:
+        return int(t)
+    except:
+        try:
+            return float(t)
+        except:
+            return s
+def pd_DataFrame(data, columns=[]):
+    return DataFrame(data, columns)
+def pd_Series(values, name=""):
+    return Series(values, name)
+def pd_frame_csv(path, sep=","):
+    let rows = read_csv(path, sep)
+    if (len(rows) == 0):
+        error("the file is empty")
+    let out = {}
+    for i, name in enumerate(rows[0]):
+        out[name] = [_value(r[i]) if i < len(r) else "" for r in rows[1:]]
+    return DataFrame(out)
+def pd_concat(frames, axis=0):
+    if (axis == 1):
+        let out = {}
+        let n = 0
+        for f in frames:
+            n = max(n, f.len())
+        for f in frames:
+            for name in f.names:
+                let title = name
+                while (title in out):
+                    title += "_2"
+                out[title] = f.data[name] + [""] * (n - f.len())
+        return DataFrame(out)
+    let names = []
+    for f in frames:
+        for n in f.names:
+            if (n not in names):
+                names.append(n)
+    let out = {}
+    for n in names:
+        let column = []
+        for f in frames:
+            if (n in f.data):
+                column = column + f.data[n]
+            else:
+                column = column + [""] * f.len()
+        out[n] = column
+    return DataFrame(out)
+
+# older functions, kept for old programs
+def pd_read_csv(path):
+    let frame = pd_frame_csv(path)
+    return frame.rows()
+def pd_group_sum(path, key, value):
+    let totals = {}
+    for record in pd_read_csv(path):
+        totals[record[key]] = totals.get(record[key], 0) + record[value]
+    return totals
+def pd_describe(path):
+    let table = pd_read_csv(path)
+    let result = {}
+    if (len(table) == 0):
+        return result
+    for name in table[0]:
+        let values = [record[name] for record in table]
+        try:
+            result[name] = {"count": len(values), "mean": sum(values) / len(values), "min": min(values), "max": max(values)}
+        except:
+            result[name] = {"count": len(values)}
+    return result
+def pd_to_csv(table, path):
+    let rows = [table[0].keys()]
+    for record in table:
+        rows.append(record.values())
+    writefile(path, to_csv(rows))
+
+def pd_read_json(path):
+    return DataFrame(from_json(readfile(path)))
+def pd_isna(v):
+    return _missing(v)
+def pd_to_numeric(series):
+    return Series([_value(v) if is_text(v) else v for v in series.values], series.name)
+def pd_to_datetime(series):
+    let out = []
+    for v in series.values:
+        if (_missing(v)):
+            out.append("")
+        else:
+            let p = v.replace("/", "-").split("-")
+            if (len(p) != 3):
+                error("a date must look like 2026-12-31")
+            out.append(make_date(int(p[0]), int(p[1]), int(p[2])))
+    return Series(out, series.name)
+def pd_cut(series, bins, labels=[]):
+    let out = []
+    for v in series.values:
+        let found = ""
+        if (not _missing(v)):
+            for i in range(len(bins) - 1):
+                if (v > bins[i] and v <= bins[i + 1]):
+                    found = labels[i] if len(labels) > 0 else "(" + str(bins[i]) + ", " + str(bins[i + 1]) + "]"
+                    break
+        out.append(found)
+    return Series(out, series.name)
+def pd_get_dummies(frame, column):
+    let out = frame.drop(column)
+    let values = frame.col(column).values
+    for u in _ordered(_unique(_present(values))):
+        out = out.assign(column + "_" + str(u), [v == u for v in values])
+    return out
+def pd_crosstab(rows, columns):
+    let down = _ordered(_unique(_present(rows.values)))
+    let across = _ordered(_unique(_present(columns.values)))
+    let out = {rows.name: down}
+    for c in across:
+        out[str(c)] = [len([1 for a, b in zip(rows.values, columns.values) if a == d and b == c]) for d in down]
+    return DataFrame(out)

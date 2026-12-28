@@ -1,0 +1,751 @@
+# matplotlib written in Pristern: draws to SVG (savefig) or to a game screen (show)
+let _plt = {"w": 640, "h": 480, "axes": [], "cur": 0, "title": ""}
+let _plt_colors = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf"]
+let _plt_names = {"b": "#0000ff", "g": "#008000", "r": "#ff0000", "c": "#00bfbf", "m": "#bf00bf", "y": "#bfbf00", "k": "#000000", "w": "#ffffff", "blue": "#0000ff", "green": "#008000", "red": "#ff0000", "black": "#000000", "white": "#ffffff", "orange": "#ffa500", "purple": "#800080", "gray": "#808080", "grey": "#808080", "yellow": "#ffff00", "pink": "#ffc0cb", "brown": "#a52a2a", "cyan": "#00ffff", "magenta": "#ff00ff", "navy": "#000080", "teal": "#008080", "olive": "#808000", "gold": "#ffd700", "skyblue": "#87ceeb", "lime": "#00ff00"}
+
+def _plt_new_axes(rows, cols, index):
+    return {"rows": rows, "cols": cols, "index": index, "items": [], "title": "", "xlabel": "", "ylabel": "", "xlim": [], "ylim": [], "xticks": [], "xnames": [], "yticks": [], "ynames": [], "grid": False, "legend": False, "where": "upper right", "xlog": False, "ylog": False, "cats": [], "next": 0, "bar": False}
+def _plt_ax():
+    if (len(_plt["axes"]) == 0):
+        _plt["axes"].append(_plt_new_axes(1, 1, 1))
+        _plt["cur"] = 0
+    return _plt["axes"][_plt["cur"]]
+def _plt_color(c):
+    let ax = _plt_ax()
+    if (c == ""):
+        let chosen = _plt_colors[ax["next"] % 10]
+        ax["next"] = ax["next"] + 1
+        return chosen
+    if (c in _plt_names):
+        return _plt_names[c]
+    if (len(c) == 2 and c[0] == "C" and c[1].isdigit()):
+        return _plt_colors[int(c[1])]
+    return c
+def _plt_list(v):
+    if (is_list(v)):
+        return v[:]
+    if (is_number(v) or is_text(v)):
+        return [v]
+    return v.tolist()
+# text values on the x axis become positions 0, 1, 2 ...
+def _plt_x(values):
+    let out = _plt_list(values)
+    if (len(out) == 0 or not is_text(out[0])):
+        return out
+    let cats = _plt_ax()["cats"]
+    let places = []
+    for name in out:
+        if (name not in cats):
+            cats.append(name)
+        places.append(cats.index(name))
+    return places
+def _plt_same(x, y):
+    if (len(x) != len(y)):
+        error("x and y must have the same length")
+def _plt_add(item):
+    _plt_ax()["items"].append(item)
+
+# ---- figure
+def figure(figsize=[6.4, 4.8]):
+    _plt["w"] = int(figsize[0] * 100)
+    _plt["h"] = int(figsize[1] * 100)
+    _plt["axes"] = []
+    _plt["cur"] = 0
+    _plt["title"] = ""
+def close():
+    figure()
+def clf():
+    _plt["axes"] = []
+    _plt["cur"] = 0
+    _plt["title"] = ""
+def cla():
+    let ax = _plt_ax()
+    _plt["axes"][_plt["cur"]] = _plt_new_axes(ax["rows"], ax["cols"], ax["index"])
+def subplot(rows, cols, index):
+    if (index < 1 or index > rows * cols):
+        error("subplot index out of range")
+    for i, ax in enumerate(_plt["axes"]):
+        if (ax["rows"] == rows and ax["cols"] == cols and ax["index"] == index):
+            _plt["cur"] = i
+            return
+    _plt["axes"].append(_plt_new_axes(rows, cols, index))
+    _plt["cur"] = len(_plt["axes"]) - 1
+def tight_layout():
+    return
+def suptitle(t):
+    _plt["title"] = str(t)
+def title(t):
+    let ax = _plt_ax()
+    ax["title"] = str(t)
+def xlabel(t):
+    let ax = _plt_ax()
+    ax["xlabel"] = str(t)
+def ylabel(t):
+    let ax = _plt_ax()
+    ax["ylabel"] = str(t)
+def xlim(low, high):
+    let ax = _plt_ax()
+    ax["xlim"] = [low, high]
+def ylim(low, high):
+    let ax = _plt_ax()
+    ax["ylim"] = [low, high]
+def xticks(places, labels=[]):
+    let ax = _plt_ax()
+    ax["xticks"] = _plt_x(places)
+    ax["xnames"] = [str(v) for v in (labels if len(labels) > 0 else places)]
+def yticks(places, labels=[]):
+    let ax = _plt_ax()
+    ax["yticks"] = _plt_list(places)
+    ax["ynames"] = [str(v) for v in (labels if len(labels) > 0 else places)]
+def xscale(kind):
+    let ax = _plt_ax()
+    ax["xlog"] = kind == "log"
+def yscale(kind):
+    let ax = _plt_ax()
+    ax["ylog"] = kind == "log"
+def grid(on=True):
+    let ax = _plt_ax()
+    ax["grid"] = on
+def legend(labels=[], loc="upper right"):
+    let ax = _plt_ax()
+    ax["legend"] = True
+    ax["where"] = loc
+    let k = 0
+    for item in ax["items"]:
+        if (k >= len(labels)):
+            break
+        if (item["kind"] in ["line", "scatter", "bar", "barh", "fill", "step"]):
+            item["label"] = labels[k]
+            k++
+
+# ---- plotting
+def plot(x, y="_none", fmt="", color="", label="", linewidth=1.5, linestyle="", marker="", markersize=6):
+    if (is_text(y) and y != "_none"):
+        fmt = y
+        y = "_none"
+    let ys = []
+    let xs = []
+    if (is_text(y)):
+        ys = _plt_list(x)
+        xs = range(len(ys))
+    else:
+        xs = _plt_x(x)
+        ys = _plt_list(y)
+    _plt_same(xs, ys)
+    let style = linestyle
+    let mark = marker
+    let rest = fmt
+    for s in ["--", "-.", ":", "-"]:
+        if (s in rest):
+            if (style == ""):
+                style = s
+            rest = rest.replace(s, "")
+            break
+    for m in ["o", "s", "^", "x", "+", ".", "*", "D"]:
+        if (m in rest):
+            if (mark == ""):
+                mark = m
+            rest = rest.replace(m, "")
+            break
+    if (color == "" and rest != ""):
+        color = rest
+    if (style == ""):
+        style = "none" if mark != "" and fmt != "" else "-"
+    _plt_add({"kind": "line", "x": xs, "y": ys, "color": _plt_color(color), "label": label, "width": linewidth, "style": style, "marker": mark, "size": markersize})
+def semilogy(x, y, fmt="", color="", label=""):
+    plot(x, y, fmt, color, label)
+    yscale("log")
+def semilogx(x, y, fmt="", color="", label=""):
+    plot(x, y, fmt, color, label)
+    xscale("log")
+def loglog(x, y, fmt="", color="", label=""):
+    plot(x, y, fmt, color, label)
+    xscale("log")
+    yscale("log")
+def scatter(x, y, color="", s=36, label="", marker="o", c=""):
+    let xs = _plt_x(x)
+    let ys = _plt_list(y)
+    _plt_same(xs, ys)
+    _plt_add({"kind": "scatter", "x": xs, "y": ys, "color": _plt_color(color if c == "" else c), "label": label, "marker": marker, "size": sqrt(s)})
+def _plt_bars(kind, x, height, width, color, label, bottom):
+    let xs = []
+    let hs = []
+    if (is_text(height)):
+        hs = _plt_list(x)
+        xs = range(len(hs))
+    else:
+        xs = _plt_x(x)
+        hs = _plt_list(height)
+    _plt_same(xs, hs)
+    let base = bottom if is_list(bottom) else [bottom] * len(hs)
+    let colors = []
+    if (is_list(color)):
+        colors = [_plt_color(c) for c in color]
+    else:
+        colors = [_plt_color(color)]
+    _plt_add({"kind": kind, "x": xs, "y": hs, "base": base, "wide": width, "colors": colors, "color": colors[0], "label": label})
+def bar(x, height="_none", width=0.8, color="", label="", bottom=0):
+    _plt_bars("bar", x, height, width, color, label, bottom)
+def barh(y, width="_none", height=0.8, color="", label="", left=0):
+    _plt_bars("barh", y, width, height, color, label, left)
+def hist(data, bins=10, color="", label="", density=False):
+    let values = _plt_list(data)
+    if (len(values) == 0):
+        error("there is nothing to plot")
+    let low = min(values)
+    let high = max(values)
+    let edges = []
+    if (is_list(bins)):
+        edges = bins
+    else:
+        if (low == high):
+            low -= 0.5
+            high += 0.5
+        let w = (high - low) / bins
+        edges = [low + i * w for i in range(bins)] + [high]
+    let n = len(edges) - 1
+    let counts = [0] * n
+    for v in values:
+        if (v < edges[0] or v > edges[n]):
+            continue
+        let k = 0
+        while (k < n - 1 and v >= edges[k + 1]):
+            k++
+        counts[k] += 1
+    if (density):
+        let total = sum(counts)
+        for i in range(n):
+            counts[i] = counts[i] / (total * (edges[i + 1] - edges[i]))
+    let widths = [edges[i + 1] - edges[i] for i in range(n)]
+    let chosen = _plt_color(color)
+    _plt_add({"kind": "bar", "x": [(edges[i] + edges[i + 1]) / 2 for i in range(n)], "y": counts, "base": [0] * n, "wide": widths, "colors": [chosen], "color": chosen, "label": label})
+def fill_between(x, y1, y2=0, color="", label="", alpha=0.4):
+    let xs = _plt_x(x)
+    let top = _plt_list(y1)
+    _plt_same(xs, top)
+    let low = y2 if is_list(y2) else [y2] * len(top)
+    _plt_add({"kind": "fill", "x": xs, "y": top, "base": low, "color": _plt_color(color), "label": label, "alpha": alpha})
+def step(x, y, color="", label="", where="pre"):
+    let xs = _plt_x(x)
+    let ys = _plt_list(y)
+    _plt_same(xs, ys)
+    let px = []
+    let py = []
+    for i in range(len(xs)):
+        if (i > 0):
+            if (where == "pre"):
+                px.append(xs[i - 1])
+                py.append(ys[i])
+            else:
+                px.append(xs[i])
+                py.append(ys[i - 1])
+        px.append(xs[i])
+        py.append(ys[i])
+    _plt_add({"kind": "line", "x": px, "y": py, "color": _plt_color(color), "label": label, "width": 1.5, "style": "-", "marker": "", "size": 6})
+def stem(x, y="_none", color=""):
+    let xs = []
+    let ys = []
+    if (is_text(y)):
+        ys = _plt_list(x)
+        xs = range(len(ys))
+    else:
+        xs = _plt_x(x)
+        ys = _plt_list(y)
+    _plt_same(xs, ys)
+    _plt_add({"kind": "stem", "x": xs, "y": ys, "color": _plt_color(color)})
+def errorbar(x, y, yerr=0, color="", label="", fmt="o"):
+    let xs = _plt_x(x)
+    let ys = _plt_list(y)
+    _plt_same(xs, ys)
+    let errors = yerr if is_list(yerr) else [yerr] * len(ys)
+    let chosen = _plt_color(color)
+    _plt_add({"kind": "error", "x": xs, "y": ys, "err": errors, "color": chosen})
+    _plt_add({"kind": "line", "x": xs, "y": ys, "color": chosen, "label": label, "width": 1.5, "style": "-" if "-" in fmt else "none", "marker": "o" if "o" in fmt else "", "size": 6})
+def axhline(y=0, color="k", linestyle="-"):
+    _plt_add({"kind": "hline", "at": y, "color": _plt_color(color), "style": linestyle})
+def axvline(x=0, color="k", linestyle="-"):
+    _plt_add({"kind": "vline", "at": x, "color": _plt_color(color), "style": linestyle})
+def text(x, y, s, color="k"):
+    _plt_add({"kind": "text", "x": x, "y": y, "text": str(s), "color": _plt_color(color)})
+def annotate(s, xy, xytext=[]):
+    if (len(xytext) == 0):
+        text(xy[0], xy[1], s)
+        return
+    _plt_add({"kind": "arrow", "x": xytext[0], "y": xytext[1], "tox": xy[0], "toy": xy[1], "color": "#000000"})
+    text(xytext[0], xytext[1], s)
+def pie(x, labels=[], colors=[], autopct="", startangle=0):
+    let values = _plt_list(x)
+    for v in values:
+        if (v < 0):
+            error("pie values cannot be negative")
+    if (sum(values) == 0):
+        error("there is nothing to plot")
+    let chosen = [_plt_color(colors[i % len(colors)]) if len(colors) > 0 else _plt_colors[i % 10] for i in range(len(values))]
+    _plt_add({"kind": "pie", "y": values, "names": labels, "colors": chosen, "pct": autopct, "start": startangle})
+def boxplot(data, labels=[]):
+    let groups = data
+    if (len(data) > 0 and not is_list(data[0])):
+        groups = [data]
+    let boxes = []
+    for g in groups:
+        let v = _plt_list(g)
+        v.sort()
+        let q = []
+        for part in [0.25, 0.5, 0.75]:
+            let at = (len(v) - 1) * part
+            let low = int(floor(at))
+            q.append(v[low] + (v[int(ceil(at))] - v[low]) * (at - low))
+        let reach = 1.5 * (q[2] - q[0])
+        let inside = [a for a in v if a >= q[0] - reach and a <= q[2] + reach]
+        boxes.append({"q1": q[0], "median": q[1], "q3": q[2], "low": min(inside), "high": max(inside), "out": [a for a in v if a not in inside]})
+    let ax = _plt_ax()
+    ax["xticks"] = range(1, len(boxes) + 1)
+    ax["xnames"] = [str(labels[i]) if i < len(labels) else str(i + 1) for i in range(len(boxes))]
+    _plt_add({"kind": "box", "boxes": boxes, "color": "#000000"})
+def imshow(data, cmap="viridis"):
+    let rows = [_plt_list(r) for r in data]
+    if (len(rows) == 0 or len(rows[0]) == 0):
+        error("there is nothing to plot")
+    _plt_add({"kind": "image", "data": rows, "cmap": cmap, "bar": False})
+def colorbar():
+    let found = False
+    for item in _plt_ax()["items"]:
+        if (item["kind"] == "image"):
+            item["bar"] = True
+            found = True
+    if (not found):
+        error("colorbar needs imshow first")
+
+# ---- layout
+def _plt_digit(n):
+    return "0123456789abcdef"[n]
+def _plt_hex(rgb):
+    let out = "#"
+    for v in rgb:
+        let n = int(round(v))
+        out += _plt_digit(n // 16) + _plt_digit(n % 16)
+    return out
+def _plt_shade(cmap, t):
+    let stops = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]]
+    if (cmap == "gray"):
+        stops = [[0, 0, 0], [255, 255, 255]]
+    elif (cmap == "hot"):
+        stops = [[11, 0, 0], [255, 0, 0], [255, 255, 0], [255, 255, 255]]
+    let at = t * (len(stops) - 1)
+    let i = min(int(floor(at)), len(stops) - 2)
+    return _plt_hex([stops[i][k] + (stops[i + 1][k] - stops[i][k]) * (at - i) for k in range(3)])
+def _plt_label(v, size):
+    let digits = 0
+    let s = size
+    while (digits < 10 and abs(s - round(s)) > 0.000001 * s):
+        s *= 10
+        digits++
+    if (digits == 0):
+        return str(int(round(v)))
+    return str(round(v, digits))
+# round tick places between low and high
+def _plt_ticks(low, high):
+    let raw = (high - low) / 6
+    let mag = 10 ** floor(log10(raw))
+    let ratio = raw / mag
+    let size = mag * 10
+    for nice in [1, 2, 2.5, 5]:
+        if (ratio <= nice):
+            size = mag * nice
+            break
+    let out = []
+    let k = ceil(low / size - 0.000001)
+    while (k * size <= high + size * 0.000001):
+        out.append((k * size, _plt_label(k * size, size)))
+        k++
+    return out
+def _plt_bounds(ax):
+    let xs = []
+    let ys = []
+    let flat_x = False
+    let flat_y = False
+    let tight = False
+    for item in ax["items"]:
+        let kind = item["kind"]
+        if (kind in ["line", "scatter", "stem", "error", "fill"]):
+            xs += item["x"]
+            ys += item["y"]
+            if (kind == "stem"):
+                ys.append(0)
+                flat_y = True
+            if (kind == "fill"):
+                ys += item["base"]
+            if (kind == "error"):
+                ys += [a + b for a, b in zip(item["y"], item["err"])]
+                ys += [a - b for a, b in zip(item["y"], item["err"])]
+        elif (kind == "bar" or kind == "barh"):
+            let along = []
+            let across = []
+            for i in range(len(item["x"])):
+                let w = item["wide"][i] if is_list(item["wide"]) else item["wide"]
+                along += [item["x"][i] - w / 2, item["x"][i] + w / 2]
+                across += [item["base"][i], item["base"][i] + item["y"][i]]
+            if (kind == "bar"):
+                xs += along
+                ys += across
+                flat_y = True
+            else:
+                ys += along
+                xs += across
+                flat_x = True
+        elif (kind == "hline"):
+            ys.append(item["at"])
+        elif (kind == "vline"):
+            xs.append(item["at"])
+        elif (kind == "box"):
+            for i, b in enumerate(item["boxes"]):
+                xs += [i + 0.5, i + 1.5]
+                ys += [b["low"], b["high"]]
+                ys += b["out"]
+        elif (kind == "image"):
+            xs += [-0.5, len(item["data"][0]) - 0.5]
+            ys += [-0.5, len(item["data"]) - 0.5]
+            tight = True
+    return (_plt_limit(xs, ax["xlim"], ax["xlog"], flat_x, tight), _plt_limit(ys, ax["ylim"], ax["ylog"], flat_y, tight))
+def _plt_limit(values, fixed, is_log, sticky, tight):
+    if (is_log):
+        values = [log10(v) for v in values if v > 0]
+    let low = 0
+    let high = 1
+    if (len(values) > 0):
+        low = min(values)
+        high = max(values)
+    if (low == high):
+        low -= 0.5
+        high += 0.5
+    let margin = 0 if tight else (high - low) * 0.05
+    let bottom = low if sticky and low == 0 else low - margin
+    let top = high if sticky and high == 0 else high + margin
+    if (len(fixed) == 2):
+        bottom = log10(fixed[0]) if is_log else fixed[0]
+        top = log10(fixed[1]) if is_log else fixed[1]
+    return (bottom, top)
+
+# drawing commands: ["line", points, color, width, style] ["rect", x, y, w, h, color, opacity] ["poly", points, color, opacity] ["dot", x, y, r, color] ["text", x, y, text, color, anchor, size, turn]
+def _plt_marker(out, kind, x, y, size, color):
+    let r = size / 2
+    if (kind == "o" or kind == ""):
+        out.append(["dot", x, y, r, color])
+    elif (kind == "."):
+        out.append(["dot", x, y, r / 2, color])
+    elif (kind == "s"):
+        out.append(["rect", x - r, y - r, size, size, color, 1])
+    elif (kind == "^"):
+        out.append(["poly", [(x, y - r), (x + r, y + r), (x - r, y + r)], color, 1])
+    elif (kind == "D"):
+        out.append(["poly", [(x, y - r), (x + r, y), (x, y + r), (x - r, y)], color, 1])
+    elif (kind == "*"):
+        let points = []
+        for k in range(10):
+            let far = r * 1.4 if k % 2 == 0 else r * 0.55
+            let angle = pi * k / 5 - pi / 2
+            points.append((x + far * cos(angle), y + far * sin(angle)))
+        out.append(["poly", points, color, 1])
+    elif (kind == "x"):
+        out.append(["line", [(x - r, y - r), (x + r, y + r)], color, 1.5, "-"])
+        out.append(["line", [(x - r, y + r), (x + r, y - r)], color, 1.5, "-"])
+    else:
+        out.append(["line", [(x - r, y), (x + r, y)], color, 1.5, "-"])
+        out.append(["line", [(x, y - r), (x, y + r)], color, 1.5, "-"])
+
+def _plt_pie(out, ax, item, left, top, width, height):
+    let cx = left + width / 2
+    let cy = top + height / 2
+    let r = min(width, height) * 0.4
+    let total = sum(item["y"])
+    let angle = item["start"]
+    for i, v in enumerate(item["y"]):
+        let sweep = 360 * v / total
+        let steps = int(sweep / 4) + 1
+        let points = [(cx, cy)]
+        for k in range(steps + 1):
+            let a = (angle + sweep * k / steps) * pi / 180
+            points.append((cx + r * cos(a), cy - r * sin(a)))
+        out.append(["poly", points, item["colors"][i], 1])
+        let middle = (angle + sweep / 2) * pi / 180
+        if (i < len(item["names"])):
+            out.append(["text", cx + r * 1.1 * cos(middle), cy - r * 1.1 * sin(middle) + 4, str(item["names"][i]), "#000000", "start" if cos(middle) >= 0 else "end", 12, 0])
+        if (item["pct"] != ""):
+            let digits = 1
+            let dot = item["pct"].find(".")
+            if (dot >= 0):
+                digits = int(item["pct"][dot + 1])
+            let share = round(100 * v / total, digits) if digits > 0 else int(round(100 * v / total))
+            out.append(["text", cx + r * 0.6 * cos(middle), cy - r * 0.6 * sin(middle) + 4, str(share) + "%", "#000000", "middle", 12, 0])
+        angle += sweep
+
+def _plt_draw(out, ax):
+    let W = _plt["w"]
+    let H = _plt["h"] - (24 if _plt["title"] != "" else 0)
+    let cw = W / ax["cols"]
+    let ch = H / ax["rows"]
+    let cx = ((ax["index"] - 1) % ax["cols"]) * cw
+    let cy = ((ax["index"] - 1) // ax["cols"]) * ch + (24 if _plt["title"] != "" else 0)
+    let single = ax["rows"] == 1 and ax["cols"] == 1
+    let pad_left = 72 if single else 52
+    let pad_bottom = 52 if single else 40
+    let pad_top = 36 if single else 26
+    let pad_right = 20 if single else 12
+    let images = [i for i in ax["items"] if i["kind"] == "image"]
+    if (len(images) > 0 and images[0]["bar"]):
+        pad_right += 60
+    let left = cx + pad_left
+    let top = cy + pad_top
+    let width = cw - pad_left - pad_right
+    let height = ch - pad_top - pad_bottom
+    if (ax["title"] != ""):
+        out.append(["text", left + width / 2, top - 10, ax["title"], "#000000", "middle", 15, 0])
+    let pies = [i for i in ax["items"] if i["kind"] == "pie"]
+    if (len(pies) > 0):
+        _plt_pie(out, ax, pies[0], left, top, width, height)
+        return
+    let xl, yl = _plt_bounds(ax)
+    let flip = len(images) > 0
+    let x_log = ax["xlog"]
+    let y_log = ax["ylog"]
+    let x0 = xl[0]
+    let y0 = yl[0]
+    let x_each = width / (xl[1] - xl[0])
+    let y_each = height / (yl[1] - yl[0])
+    let base = top if flip else top + height
+    let turn = 1 if flip else -1
+    let sx = lambda v: left + ((log10(v) if x_log else v) - x0) * x_each
+    let sy = lambda v: base + turn * ((log10(v) if y_log else v) - y0) * y_each
+    let xt = []
+    let yt = []
+    if (len(ax["xticks"]) > 0):
+        xt = [(p, n) for p, n in zip(ax["xticks"], ax["xnames"])]
+    elif (len(ax["cats"]) > 0 and len([i for i in ax["items"] if i["kind"] == "barh"]) == 0):
+        xt = [(i, n) for i, n in enumerate(ax["cats"])]
+    elif (ax["xlog"]):
+        xt = [(10 ** k, str(10 ** k)) for k in range(int(ceil(xl[0])), int(floor(xl[1])) + 1)]
+    else:
+        xt = _plt_ticks(xl[0], xl[1])
+    if (len(ax["yticks"]) > 0):
+        yt = [(p, n) for p, n in zip(ax["yticks"], ax["ynames"])]
+    elif (len(ax["cats"]) > 0 and len([i for i in ax["items"] if i["kind"] == "barh"]) > 0):
+        yt = [(i, n) for i, n in enumerate(ax["cats"])]
+    elif (ax["ylog"]):
+        yt = [(10 ** k, str(10 ** k)) for k in range(int(ceil(yl[0])), int(floor(yl[1])) + 1)]
+    else:
+        yt = _plt_ticks(yl[0], yl[1])
+    if (flip and len(ax["xticks"]) == 0):
+        let columns = len(images[0]["data"][0])
+        xt = [(i, str(i)) for i in range(0, columns, max(int(ceil(columns / 10)), 1))]
+    if (flip and len(ax["yticks"]) == 0):
+        let count = len(images[0]["data"])
+        yt = [(i, str(i)) for i in range(0, count, max(int(ceil(count / 10)), 1))]
+    for place, name in xt:
+        let px = sx(place)
+        if (px < left - 0.5 or px > left + width + 0.5):
+            continue
+        if (ax["grid"]):
+            out.append(["line", [(px, top), (px, top + height)], "#d0d0d0", 1, "-"])
+        out.append(["line", [(px, top + height), (px, top + height + 4)], "#000000", 1, "-"])
+        out.append(["text", px, top + height + 17, name, "#000000", "middle", 12, 0])
+    for place, name in yt:
+        let py = sy(place)
+        if (py < top - 0.5 or py > top + height + 0.5):
+            continue
+        if (ax["grid"]):
+            out.append(["line", [(left, py), (left + width, py)], "#d0d0d0", 1, "-"])
+        out.append(["line", [(left - 4, py), (left, py)], "#000000", 1, "-"])
+        out.append(["text", left - 7, py + 4, name, "#000000", "end", 12, 0])
+    for item in ax["items"]:
+        let kind = item["kind"]
+        if (kind == "line"):
+            let points = [(sx(x), sy(y)) for x, y in zip(item["x"], item["y"])]
+            if (item["style"] != "none" and len(points) > 1):
+                out.append(["line", points, item["color"], item["width"], item["style"]])
+            if (item["marker"] != ""):
+                for p in points:
+                    _plt_marker(out, item["marker"], p[0], p[1], item["size"], item["color"])
+        elif (kind == "scatter"):
+            for x, y in zip(item["x"], item["y"]):
+                _plt_marker(out, item["marker"], sx(x), sy(y), item["size"], item["color"])
+        elif (kind == "bar" or kind == "barh"):
+            for i in range(len(item["x"])):
+                let w = item["wide"][i] if is_list(item["wide"]) else item["wide"]
+                let color = item["colors"][i % len(item["colors"])]
+                let a = item["x"][i] - w / 2
+                let b = item["x"][i] + w / 2
+                let c = item["base"][i]
+                let d = c + item["y"][i]
+                if (kind == "bar"):
+                    out.append(["rect", sx(a), min(sy(c), sy(d)), sx(b) - sx(a), abs(sy(d) - sy(c)), color, 1])
+                else:
+                    out.append(["rect", min(sx(c), sx(d)), min(sy(a), sy(b)), abs(sx(d) - sx(c)), abs(sy(b) - sy(a)), color, 1])
+        elif (kind == "fill"):
+            let points = [(sx(x), sy(y)) for x, y in zip(item["x"], item["y"])]
+            let under = [(sx(x), sy(y)) for x, y in zip(item["x"], item["base"])]
+            out.append(["poly", points + under[::-1], item["color"], item["alpha"]])
+        elif (kind == "stem"):
+            for x, y in zip(item["x"], item["y"]):
+                out.append(["line", [(sx(x), sy(0)), (sx(x), sy(y))], item["color"], 1.5, "-"])
+                out.append(["dot", sx(x), sy(y), 3.5, item["color"]])
+        elif (kind == "error"):
+            for x, y, err in zip(item["x"], item["y"], item["err"]):
+                out.append(["line", [(sx(x), sy(y - err)), (sx(x), sy(y + err))], item["color"], 1.5, "-"])
+                for end in [y - err, y + err]:
+                    out.append(["line", [(sx(x) - 4, sy(end)), (sx(x) + 4, sy(end))], item["color"], 1.5, "-"])
+        elif (kind == "hline"):
+            out.append(["line", [(left, sy(item["at"])), (left + width, sy(item["at"]))], item["color"], 1.2, item["style"]])
+        elif (kind == "vline"):
+            out.append(["line", [(sx(item["at"]), top), (sx(item["at"]), top + height)], item["color"], 1.2, item["style"]])
+        elif (kind == "text"):
+            out.append(["text", sx(item["x"]), sy(item["y"]), item["text"], item["color"], "start", 12, 0])
+        elif (kind == "arrow"):
+            out.append(["line", [(sx(item["x"]), sy(item["y"])), (sx(item["tox"]), sy(item["toy"]))], item["color"], 1, "-"])
+            out.append(["dot", sx(item["tox"]), sy(item["toy"]), 3, item["color"]])
+        elif (kind == "box"):
+            for i, b in enumerate(item["boxes"]):
+                let mid = sx(i + 1)
+                let half = (sx(i + 1.25) - sx(i + 0.75)) / 2
+                out.append(["line", [(mid - half, sy(b["q1"])), (mid + half, sy(b["q1"])), (mid + half, sy(b["q3"])), (mid - half, sy(b["q3"])), (mid - half, sy(b["q1"]))], "#000000", 1.2, "-"])
+                out.append(["line", [(mid - half, sy(b["median"])), (mid + half, sy(b["median"]))], "#ff7f0e", 2, "-"])
+                for a, z in [(b["q1"], b["low"]), (b["q3"], b["high"])]:
+                    out.append(["line", [(mid, sy(a)), (mid, sy(z))], "#000000", 1.2, "-"])
+                    out.append(["line", [(mid - half / 2, sy(z)), (mid + half / 2, sy(z))], "#000000", 1.2, "-"])
+                for v in b["out"]:
+                    out.append(["dot", mid, sy(v), 3, "#000000"])
+        elif (kind == "image"):
+            let data = item["data"]
+            let low = min([min(r) for r in data])
+            let high = max([max(r) for r in data])
+            let span = high - low if high > low else 1
+            for r, row in enumerate(data):
+                for c, v in enumerate(row):
+                    out.append(["rect", sx(c - 0.5), sy(r - 0.5), sx(c + 0.5) - sx(c - 0.5), sy(r + 0.5) - sy(r - 0.5), _plt_shade(item["cmap"], (v - low) / span), 1])
+            if (item["bar"]):
+                let bx = left + width + 12
+                for k in range(40):
+                    out.append(["rect", bx, top + height - (k + 1) * height / 40, 14, height / 40 + 0.5, _plt_shade(item["cmap"], k / 39), 1])
+                out.append(["text", bx + 18, top + height, str(round(low, 2)), "#000000", "start", 12, 0])
+                out.append(["text", bx + 18, top + 10, str(round(high, 2)), "#000000", "start", 12, 0])
+    out.append(["line", [(left, top), (left + width, top), (left + width, top + height), (left, top + height), (left, top)], "#000000", 1, "-"])
+    if (ax["xlabel"] != ""):
+        out.append(["text", left + width / 2, top + height + 36, ax["xlabel"], "#000000", "middle", 13, 0])
+    if (ax["ylabel"] != ""):
+        out.append(["text", cx + 16, top + height / 2, ax["ylabel"], "#000000", "middle", 13, -90])
+    if (ax["legend"]):
+        let entries = [i for i in ax["items"] if "label" in i and i["label"] != ""]
+        if (len(entries) > 0):
+            let wide = 40 + 7.5 * max([len(str(i["label"])) for i in entries])
+            let tall = 8 + 18 * len(entries)
+            let lx = left + 8 if "left" in ax["where"] else left + width - wide - 8
+            let ly = top + height - tall - 8 if "lower" in ax["where"] else top + 8
+            out.append(["rect", lx, ly, wide, tall, "#ffffff", 0.85])
+            out.append(["line", [(lx, ly), (lx + wide, ly), (lx + wide, ly + tall), (lx, ly + tall), (lx, ly)], "#cccccc", 1, "-"])
+            for k, item in enumerate(entries):
+                let y = ly + 13 + 18 * k
+                if (item["kind"] == "line"):
+                    out.append(["line", [(lx + 6, y), (lx + 28, y)], item["color"], 2, item["style"] if item["style"] != "none" else "-"])
+                    if (item["marker"] != ""):
+                        _plt_marker(out, item["marker"], lx + 17, y, 6, item["color"])
+                elif (item["kind"] == "scatter"):
+                    _plt_marker(out, item["marker"], lx + 17, y, 7, item["color"])
+                else:
+                    out.append(["rect", lx + 6, y - 5, 22, 10, item["color"], 1])
+                out.append(["text", lx + 34, y + 4, str(item["label"]), "#000000", "start", 12, 0])
+
+def _plt_commands():
+    let out = []
+    let first = _plt_ax()
+    if (_plt["title"] != ""):
+        out.append(["text", _plt["w"] / 2, 18, _plt["title"], "#000000", "middle", 17, 0])
+    for ax in _plt["axes"]:
+        _plt_draw(out, ax)
+    return out
+
+# ---- output
+def _plt_n(v):
+    return str(round(v, 2))
+def _plt_safe(s):
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+def _plt_svg():
+    let w = str(_plt["w"])
+    let h = str(_plt["h"])
+    let parts = ["<svg xmlns='http://www.w3.org/2000/svg' width='" + w + "' height='" + h + "' viewBox='0 0 " + w + " " + h + "' font-family='sans-serif'>", "<rect width='" + w + "' height='" + h + "' fill='#ffffff'/>"]
+    let dashes = {"--": " stroke-dasharray='6,4'", ":": " stroke-dasharray='2,3'", "-.": " stroke-dasharray='8,3,2,3'"}
+    for c in _plt_commands():
+        let kind = c[0]
+        if (kind == "line"):
+            let points = " ".join([_plt_n(p[0]) + "," + _plt_n(p[1]) for p in c[1]])
+            parts.append("<polyline points='" + points + "' fill='none' stroke='" + c[2] + "' stroke-width='" + str(c[3]) + "'" + (dashes[c[4]] if c[4] in dashes else "") + "/>")
+        elif (kind == "rect"):
+            parts.append("<rect x='" + _plt_n(c[1]) + "' y='" + _plt_n(c[2]) + "' width='" + _plt_n(c[3]) + "' height='" + _plt_n(c[4]) + "' fill='" + c[5] + "' fill-opacity='" + str(c[6]) + "'/>")
+        elif (kind == "poly"):
+            let points = " ".join([_plt_n(p[0]) + "," + _plt_n(p[1]) for p in c[1]])
+            parts.append("<polygon points='" + points + "' fill='" + c[2] + "' fill-opacity='" + str(c[3]) + "'/>")
+        elif (kind == "dot"):
+            parts.append("<circle cx='" + _plt_n(c[1]) + "' cy='" + _plt_n(c[2]) + "' r='" + _plt_n(c[3]) + "' fill='" + c[4] + "'/>")
+        else:
+            let turn = ""
+            if (c[7] != 0):
+                turn = " transform='rotate(" + str(c[7]) + " " + _plt_n(c[1]) + " " + _plt_n(c[2]) + ")'"
+            parts.append("<text x='" + _plt_n(c[1]) + "' y='" + _plt_n(c[2]) + "' fill='" + c[4] + "' font-size='" + str(c[6]) + "' text-anchor='" + c[5] + "'" + turn + ">" + _plt_safe(c[3]) + "</text>")
+    parts.append("</svg>")
+    return "\n".join(parts)
+def savefig(path):
+    if (not path.lower().endswith(".svg")):
+        error("savefig writes SVG files: use a name ending in .svg")
+    writefile(path, _plt_svg())
+
+def _plt_fill(screen, points, color):
+    let ys = [p[1] for p in points]
+    let y = int(min(ys)) + 1
+    let end = max(ys)
+    while (y <= end):
+        let cuts = []
+        for i in range(len(points)):
+            let a = points[i - 1]
+            let b = points[i]
+            if ((a[1] <= y and b[1] > y) or (b[1] <= y and a[1] > y)):
+                cuts.append(a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]))
+        cuts.sort()
+        for k in range(0, len(cuts) - 1, 2):
+            screen.line(cuts[k], y, cuts[k + 1], y, color)
+        y += 2
+def _plt_light(color, alpha):
+    if (alpha >= 0.8 or len(color) != 7):
+        return color
+    let out = []
+    for i in [1, 3, 5]:
+        let v = "0123456789abcdef".find(color[i].lower()) * 16 + "0123456789abcdef".find(color[i + 1].lower())
+        out.append(255 - (255 - v) * alpha)
+    return _plt_hex(out)
+def show():
+    let commands = _plt_commands()
+    let scale = min(1, 800 / max(_plt["w"], _plt["h"]))
+    let screen = _plt_screen(max(int(_plt["w"] * scale), 50), max(int(_plt["h"] * scale), 50))
+    screen.fill("#ffffff")
+    for c in commands:
+        let kind = c[0]
+        if (kind == "line"):
+            let p = c[1]
+            for i in range(1, len(p)):
+                screen.line(p[i - 1][0] * scale, p[i - 1][1] * scale, p[i][0] * scale, p[i][1] * scale, c[2])
+        elif (kind == "rect"):
+            screen.rect(c[1] * scale, c[2] * scale, c[3] * scale, c[4] * scale, _plt_light(c[5], c[6]))
+        elif (kind == "poly"):
+            _plt_fill(screen, [(q[0] * scale, q[1] * scale) for q in c[1]], _plt_light(c[2], c[3]))
+        elif (kind == "dot"):
+            screen.circle(c[1] * scale, c[2] * scale, max(c[3] * scale, 1), c[4])
+        else:
+            let x = c[1] * scale
+            let y = c[2] * scale
+            let guess = len(c[3]) * 9
+            if (c[7] != 0):
+                x = 4
+                y = 20
+            elif (c[5] == "middle"):
+                x -= guess / 2
+            elif (c[5] == "end"):
+                x -= guess
+            screen.text(max(x, 0), y, c[3], c[4])
+    clf()

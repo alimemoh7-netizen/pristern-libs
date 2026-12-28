@@ -1,0 +1,77 @@
+def zeros(n):
+    let r = []
+    for (let i = 0, i < n, i++):
+        r.append(0)
+    return r
+def ones(n):
+    let r = []
+    for (let i = 0, i < n, i++):
+        r.append(1)
+    return r
+def arange(a, b):
+    let r = []
+    for (let i = a, i < b, i++):
+        r.append(i)
+    return r
+def linspace(a, b, n):
+    if (n < 2):
+        error("linspace needs n of 2 or more")
+    let r = []
+    for (let i = 0, i < n, i++):
+        r.append(a + (b - a) * i / (n - 1))
+    return r
+def check_sizes(a, b):
+    if (len(a) != len(b)):
+        error("the two lists must have the same length")
+def add(a, b):
+    check_sizes(a, b)
+    let r = []
+    for (let i = 0, i < len(a), i++):
+        r.append(a[i] + b[i])
+    return r
+def subtract(a, b):
+    check_sizes(a, b)
+    let r = []
+    for (let i = 0, i < len(a), i++):
+        r.append(a[i] - b[i])
+    return r
+def multiply(a, b):
+    check_sizes(a, b)
+    let r = []
+    for (let i = 0, i < len(a), i++):
+        r.append(a[i] * b[i])
+    return r
+def scale(a, k):
+    let r = []
+    for (let i = 0, i < len(a), i++):
+        r.append(a[i] * k)
+    return r
+def dot(a, b):
+    return sum(multiply(a, b))
+def mean(a):
+    return sum(a) / len(a)
+def std(a):
+    let m = mean(a)
+    let total = 0
+    for (let i = 0, i < len(a), i++):
+        total += (a[i] - m) ** 2
+    return sqrt(total / len(a))
+def transpose(m):
+    let r = []
+    for (let j = 0, j < len(m[0]), j++):
+        let row = []
+        for (let i = 0, i < len(m), i++):
+            row.append(m[i][j])
+        r.append(row)
+    return r
+def matmul(a, b):
+    if (len(a[0]) != len(b)):
+        error("matrix sizes do not match")
+    let columns = transpose(b)
+    let r = []
+    for (let i = 0, i < len(a), i++):
+        let row = []
+        for (let j = 0, j < len(columns), j++):
+            row.append(dot(a[i], columns[j]))
+        r.append(row)
+    return r

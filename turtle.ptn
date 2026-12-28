@@ -1,0 +1,92 @@
+import game
+let _pen = Screen(300, 300)
+_pen.fill("white")
+let _x = 150
+let _y = 150
+let _angle = 0
+let _down = True
+let _color = "black"
+def forward(d):
+    let nx = _x + d * cos(_angle * pi / 180)
+    let ny = _y - d * sin(_angle * pi / 180)
+    if (_down):
+        _pen.line(_x, _y, nx, ny, _color)
+    _x = nx
+    _y = ny
+def back(d):
+    forward(-d)
+def left(a):
+    _angle += a
+def right(a):
+    _angle -= a
+def penup():
+    _down = False
+def pendown():
+    _down = True
+def pencolor(c):
+    _color = c
+def goto(x, y):
+    let nx = 150 + x
+    let ny = 150 - y
+    if (_down):
+        _pen.line(_x, _y, nx, ny, _color)
+    _x = nx
+    _y = ny
+def dot(r):
+    _pen.circle(_x, _y, r, _color)
+let _heading_state = {"fill": "black", "path": [], "filling": False}
+def fd(d):
+    forward(d)
+def bk(d):
+    back(d)
+def lt(a):
+    left(a)
+def rt(a):
+    right(a)
+def pu():
+    penup()
+def pd():
+    pendown()
+def setheading(a):
+    global _angle
+    _angle = a
+def heading():
+    return _angle % 360
+def position():
+    return (round(_x - 150, 4), round(150 - _y, 4))
+def home():
+    goto(0, 0)
+    setheading(0)
+def color(c):
+    pencolor(c)
+    fillcolor(c)
+def fillcolor(c):
+    _heading_state["fill"] = c
+def circle(radius, extent=360):
+    let steps = max(int(abs(extent) / 10), 1)
+    let turn = extent / steps
+    let chord = 2 * radius * sin(abs(turn) * pi / 360)
+    if (radius < 0):
+        turn = -turn
+        chord = -chord
+    for i in range(steps):
+        left(turn / 2)
+        forward(chord)
+        left(turn / 2)
+        if (_heading_state["filling"]):
+            _heading_state["path"].append((_x, _y))
+def square(side):
+    for i in range(4):
+        forward(side)
+        left(90)
+def polygon(sides, side):
+    for i in range(sides):
+        forward(side)
+        left(360 / sides)
+def write(s):
+    _pen.text(_x, _y, str(s), _color)
+def clear():
+    _pen.clear()
+    _pen.fill("white")
+def speed(n):
+    return

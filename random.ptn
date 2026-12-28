@@ -1,0 +1,32 @@
+def randint(a, b):
+    return a + int(random() * (b - a + 1))
+def choice(a):
+    return a[randint(0, len(a) - 1)]
+def shuffle(a):
+    for (let i = len(a) - 1, i > 0, i--):
+        let j = randint(0, i)
+        let t = a[i]
+        a[i] = a[j]
+        a[j] = t
+def uniform(a, b):
+    return a + (b - a) * random()
+def randrange(start, stop="_none", step=1):
+    if (str(stop) == "_none"):
+        stop = start
+        start = 0
+    let values = ceil((stop - start) / step)
+    if (values <= 0):
+        error("randrange has no values to choose from")
+    return start + step * int(random() * values)
+def sample(a, k):
+    if (k < 0 or k > len(a)):
+        error("sample is larger than the list")
+    let pool = [x for x in a]
+    for i in range(k):
+        let j = i + int(random() * (len(pool) - i))
+        pool[i], pool[j] = pool[j], pool[i]
+    return pool[:k]
+def choices(a, k=1):
+    return [choice(a) for i in range(k)]
+def gauss(mu=0, sigma=1):
+    return mu + sigma * sqrt(-2 * log(1 - random())) * cos(2 * pi * random())

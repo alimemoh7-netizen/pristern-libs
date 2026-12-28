@@ -1,0 +1,101 @@
+def mean(a):
+    if (len(a) == 0):
+        error("mean needs values")
+    return sum(a) / len(a)
+
+def median(a):
+    let s = [x for x in a]
+    s.sort()
+    let n = len(s)
+    if (n == 0):
+        error("median needs values")
+    if (n % 2 == 1):
+        return s[n // 2]
+    return (s[n // 2 - 1] + s[n // 2]) / 2
+
+def mode(a):
+    if (len(a) == 0):
+        error("mode needs values")
+    let best = a[0]
+    let times = 0
+    for x in a:
+        let c = a.count(x)
+        if (c > times):
+            best = x
+            times = c
+    return best
+
+def pvariance(a):
+    let m = mean(a)
+    return sum([(x - m) ** 2 for x in a]) / len(a)
+
+def variance(a):
+    if (len(a) < 2):
+        error("variance needs two values")
+    return pvariance(a) * len(a) / (len(a) - 1)
+
+def pstdev(a):
+    return sqrt(pvariance(a))
+
+def stdev(a):
+    return sqrt(variance(a))
+def fmean(a):
+    return mean(a)
+def geometric_mean(a):
+    let total = 0
+    for x in a:
+        if (x <= 0):
+            error("geometric_mean needs positive numbers")
+        total += log(x)
+    return e ** (total / len(a))
+def harmonic_mean(a):
+    let total = 0
+    for x in a:
+        if (x <= 0):
+            error("harmonic_mean needs positive numbers")
+        total += 1 / x
+    return len(a) / total
+def median_low(a):
+    let s = a[:]
+    s.sort()
+    return s[(len(s) - 1) // 2]
+def median_high(a):
+    let s = a[:]
+    s.sort()
+    return s[len(s) // 2]
+def multimode(a):
+    let out = []
+    let best = 0
+    for x in a:
+        let n = a.count(x)
+        if (n > best):
+            best = n
+            out = [x]
+        elif (n == best and x not in out):
+            out.append(x)
+    return out
+def quantiles(a, n=4):
+    let s = a[:]
+    s.sort()
+    let size = len(s)
+    if (size < 2):
+        error("quantiles needs two values")
+    let out = []
+    for i in range(1, n):
+        let j = i * (size + 1) // n
+        j = 1 if j < 1 else size - 1 if j > size - 1 else j
+        let delta = i * (size + 1) - j * n
+        out.append((s[j - 1] * (n - delta) + s[j] * delta) / n)
+    return out
+def covariance(x, y):
+    let mx = mean(x)
+    let my = mean(y)
+    let total = 0
+    for a, b in zip(x, y):
+        total += (a - mx) * (b - my)
+    return total / (len(x) - 1)
+def correlation(x, y):
+    return covariance(x, y) / (stdev(x) * stdev(y))
+def linear_regression(x, y):
+    let slope = covariance(x, y) / variance(x)
+    return (slope, mean(y) - slope * mean(x))

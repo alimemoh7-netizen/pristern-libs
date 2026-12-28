@@ -1,0 +1,791 @@
+# numpy written in Pristern: arrays are nested lists
+def np_shape(a):
+    let shape = []
+    while (is_list(a)):
+        shape.append(len(a))
+        if (len(a) == 0):
+            break
+        a = a[0]
+    return shape
+def np_ndim(a):
+    return len(np_shape(a))
+def np_size(a):
+    return len(np_ravel(a))
+def _flat(a, out):
+    if (is_list(a)):
+        for x in a:
+            _flat(x, out)
+    else:
+        out.append(a)
+def np_ravel(a):
+    let out = []
+    _flat(a, out)
+    return out
+def np_flatten(a):
+    return np_ravel(a)
+def _check(a, shape, depth):
+    if (depth == len(shape)):
+        if (is_list(a)):
+            error("the array is not rectangular")
+        return a
+    if (not is_list(a) or len(a) != shape[depth]):
+        error("the array is not rectangular")
+    return [_check(x, shape, depth + 1) for x in a]
+def np_array(a):
+    return _check(a, np_shape(a), 0)
+
+# ---- creation
+def _fill(shape, depth, value):
+    if (depth == len(shape) - 1):
+        return [value] * shape[depth]
+    return [_fill(shape, depth + 1, value) for i in range(shape[depth])]
+def np_full(shape, value):
+    if (not is_list(shape)):
+        shape = [shape]
+    if (len(shape) == 0):
+        return value
+    return _fill(shape, 0, value)
+def np_zeros(shape):
+    return np_full(shape, 0)
+def np_ones(shape):
+    return np_full(shape, 1)
+def np_eye(n, m=-1):
+    if (m < 0):
+        m = n
+    return [[int(i == j) for j in range(m)] for i in range(n)]
+def np_identity(n):
+    return np_eye(n)
+def np_diag(a):
+    if (np_ndim(a) == 2):
+        let width = len(a[0])
+        return [a[i][i] for i in range(len(a)) if i < width]
+    let n = len(a)
+    let out = np_zeros([n, n])
+    for i in range(n):
+        out[i][i] = a[i]
+    return out
+def np_arange(start, stop="none", step=1):
+    if (str(stop) == "none"):
+        stop = start
+        start = 0
+    if (step == 0):
+        error("step cannot be zero")
+    let count = ceil((stop - start) / step)
+    return [start + i * step for i in range(count)]
+def np_linspace(start, stop, num=50):
+    if (num == 1):
+        return [start]
+    let step = (stop - start) / (num - 1)
+    return [start + i * step for i in range(num)]
+
+# ---- shape
+def _build(flat, shape, depth, at):
+    if (depth == len(shape) - 1):
+        return flat[at:at + shape[depth]]
+    let block = 1
+    for n in shape[depth + 1:]:
+        block *= n
+    return [_build(flat, shape, depth + 1, at + i * block) for i in range(shape[depth])]
+def np_reshape(a, shape):
+    let flat = np_ravel(a)
+    if (not is_list(shape)):
+        shape = [shape]
+    shape = shape[:]
+    let known = 1
+    let free = -1
+    for i, n in enumerate(shape):
+        if (n == -1 and free < 0):
+            free = i
+        else:
+            known *= n
+    if (free >= 0 and known != 0):
+        shape[free] = len(flat) // known
+        known *= shape[free]
+    if (known != len(flat)):
+        error("cannot reshape to this shape")
+    return _build(flat, shape, 0, 0)
+def np_transpose(a):
+    if (np_ndim(a) != 2):
+        return a[:]
+    return [[row[j] for row in a] for j in range(len(a[0]))]
+def np_concatenate(arrays, axis=0):
+    if (axis < 0):
+        axis += np_ndim(arrays[0])
+    if (axis == 0):
+        let out = []
+        for a in arrays:
+            for x in a:
+                out.append(x)
+        return out
+    let n = len(arrays[0])
+    for a in arrays:
+        if (len(a) != n):
+            error("the arrays do not match")
+    return [np_concatenate([a[i] for a in arrays], axis - 1) for i in range(n)]
+def np_stack(arrays, axis=0):
+    if (axis == 0):
+        return np_array(arrays)
+    return [np_stack([a[i] for a in arrays], axis - 1) for i in range(len(arrays[0]))]
+def np_vstack(arrays):
+    let rows = []
+    for a in arrays:
+        if (np_ndim(a) == 1):
+            rows.append([a])
+        else:
+            rows.append(a)
+    return np_concatenate(rows, 0)
+def np_hstack(arrays):
+    if (np_ndim(arrays[0]) == 1):
+        return np_concatenate(arrays, 0)
+    return np_concatenate(arrays, 1)
+def np_flip(a):
+    if (not is_list(a)):
+        return a
+    return [np_flip(x) for x in a[::-1]]
+def np_repeat(a, n):
+    return [x for x in np_ravel(a) for i in range(n)]
+def np_tile(a, n):
+    if (np_ndim(a) == 1):
+        return a * n
+    return [np_tile(x, n) for x in a]
+
+# ---- element by element, with broadcasting
+def _bin(a, b, f):
+    if (is_list(a) and is_list(b)):
+        let da = np_ndim(a)
+        let db = np_ndim(b)
+        if (da > db):
+            return [_bin(x, b, f) for x in a]
+        if (db > da):
+            return [_bin(a, y, f) for y in b]
+        if (len(a) == len(b)):
+            return [_bin(x, y, f) for x, y in zip(a, b)]
+        if (len(a) == 1):
+            return [_bin(a[0], y, f) for y in b]
+        if (len(b) == 1):
+            return [_bin(x, b[0], f) for x in a]
+        error("the shapes do not match")
+    if (is_list(a)):
+        return [_bin(x, b, f) for x in a]
+    if (is_list(b)):
+        return [_bin(a, y, f) for y in b]
+    return f(a, b)
+def _map(a, f):
+    if (is_list(a)):
+        return [_map(x, f) for x in a]
+    return f(a)
+def np_add(a, b):
+    return _bin(a, b, lambda x, y: x + y)
+def np_subtract(a, b):
+    return _bin(a, b, lambda x, y: x - y)
+def np_multiply(a, b):
+    return _bin(a, b, lambda x, y: x * y)
+def np_divide(a, b):
+    return _bin(a, b, lambda x, y: x / y)
+def np_floor_divide(a, b):
+    return _bin(a, b, lambda x, y: x // y)
+def np_mod(a, b):
+    return _bin(a, b, lambda x, y: x % y)
+def np_power(a, b):
+    return _bin(a, b, lambda x, y: x ** y)
+def np_maximum(a, b):
+    return _bin(a, b, lambda x, y: max(x, y))
+def np_minimum(a, b):
+    return _bin(a, b, lambda x, y: min(x, y))
+def np_equal(a, b):
+    return _bin(a, b, lambda x, y: x == y)
+def np_not_equal(a, b):
+    return _bin(a, b, lambda x, y: x != y)
+def np_greater(a, b):
+    return _bin(a, b, lambda x, y: x > y)
+def np_greater_equal(a, b):
+    return _bin(a, b, lambda x, y: x >= y)
+def np_less(a, b):
+    return _bin(a, b, lambda x, y: x < y)
+def np_less_equal(a, b):
+    return _bin(a, b, lambda x, y: x <= y)
+def np_logical_and(a, b):
+    return _bin(a, b, lambda x, y: not not x and not not y)
+def np_logical_or(a, b):
+    return _bin(a, b, lambda x, y: not not x or not not y)
+def np_logical_not(a):
+    return _map(a, lambda x: not x)
+def np_abs(a):
+    return _map(a, abs)
+def np_negative(a):
+    return _map(a, lambda x: -x)
+def np_sign(a):
+    return _map(a, lambda x: int(x > 0) - int(x < 0))
+def np_square(a):
+    return _map(a, lambda x: x * x)
+def np_sqrt(a):
+    return _map(a, sqrt)
+def np_exp(a):
+    return _map(a, lambda x: e ** x)
+def np_log(a):
+    return _map(a, log)
+def np_log10(a):
+    return _map(a, log10)
+def np_log2(a):
+    return _map(a, log2)
+def np_sin(a):
+    return _map(a, sin)
+def np_cos(a):
+    return _map(a, cos)
+def np_tan(a):
+    return _map(a, tan)
+def np_floor(a):
+    return _map(a, floor)
+def np_ceil(a):
+    return _map(a, ceil)
+def np_round(a, digits=0):
+    return _map(a, lambda x: round(x, digits))
+def np_clip(a, low, high):
+    return _map(a, lambda x: min(max(x, low), high))
+def np_where(condition, x, y):
+    let picked = _bin(condition, x, lambda c, v: v if c else "_no")
+    return _bin(picked, y, lambda p, q: q if str(p) == "_no" else p)
+
+# ---- reductions, with axis
+def _along(a, axis, f):
+    if (str(axis) == "all"):
+        return f(np_ravel(a))
+    if (axis < 0):
+        axis += np_ndim(a)
+    if (np_ndim(a) == 1):
+        return f(a)
+    if (axis == 0):
+        return [_along([row[i] for row in a], 0, f) for i in range(len(a[0]))]
+    return [_along(row, axis - 1, f) for row in a]
+def _total(v):
+    let t = 0
+    for x in v:
+        t += x
+    return t
+def _product(v):
+    let t = 1
+    for x in v:
+        t *= x
+    return t
+def _average(v):
+    return _total(v) / len(v)
+def _variance(v):
+    let m = _average(v)
+    return _total([(x - m) ** 2 for x in v]) / len(v)
+def _rank_value(v, q):
+    let s = v[:]
+    s.sort()
+    let at = (len(s) - 1) * q / 100
+    let low = int(floor(at))
+    let high = int(ceil(at))
+    return s[low] + (s[high] - s[low]) * (at - low)
+def _first(v, wanted):
+    return v.index(wanted)
+def np_sum(a, axis="all"):
+    return _along(a, axis, _total)
+def np_prod(a, axis="all"):
+    return _along(a, axis, _product)
+def np_min(a, axis="all"):
+    return _along(a, axis, lambda v: min(v))
+def np_max(a, axis="all"):
+    return _along(a, axis, lambda v: max(v))
+def np_ptp(a, axis="all"):
+    return _along(a, axis, lambda v: max(v) - min(v))
+def np_mean(a, axis="all"):
+    return _along(a, axis, _average)
+def np_var(a, axis="all"):
+    return _along(a, axis, _variance)
+def np_std(a, axis="all"):
+    return _along(a, axis, lambda v: sqrt(_variance(v)))
+def np_percentile(a, q, axis="all"):
+    return _along(a, axis, lambda v: _rank_value(v, q))
+def np_median(a, axis="all"):
+    return np_percentile(a, 50, axis)
+def np_argmin(a, axis="all"):
+    return _along(a, axis, lambda v: _first(v, min(v)))
+def np_argmax(a, axis="all"):
+    return _along(a, axis, lambda v: _first(v, max(v)))
+def np_any(a, axis="all"):
+    return _along(a, axis, lambda v: len([x for x in v if x]) > 0)
+def np_all(a, axis="all"):
+    return _along(a, axis, lambda v: len([x for x in v if not x]) == 0)
+def np_count_nonzero(a, axis="all"):
+    return _along(a, axis, lambda v: len([x for x in v if x]))
+def _running(v, f):
+    let out = []
+    for x in v:
+        if (len(out) == 0):
+            out.append(x)
+        else:
+            out.append(f(out[-1], x))
+    return out
+def np_cumsum(a):
+    return _running(np_ravel(a), lambda t, x: t + x)
+def np_cumprod(a):
+    return _running(np_ravel(a), lambda t, x: t * x)
+def np_diff(a):
+    return [a[i] - a[i - 1] for i in range(1, len(a))]
+
+# ---- sorting and searching
+def np_sort(a):
+    if (np_ndim(a) > 1):
+        return [np_sort(x) for x in a]
+    let out = a[:]
+    out.sort()
+    return out
+def np_argsort(a):
+    let order = range(len(a))
+    order.sort(key=lambda i: a[i])
+    return order
+def np_unique(a):
+    let out = []
+    for x in np_sort(np_ravel(a)):
+        if (len(out) == 0 or out[-1] != x):
+            out.append(x)
+    return out
+def np_nonzero(a):
+    return [i for i, x in enumerate(a) if x]
+
+# ---- linear algebra
+def _inner(a, b):
+    if (len(a) != len(b)):
+        error("the shapes do not match")
+    let t = 0
+    for x, y in zip(a, b):
+        t += x * y
+    return t
+def np_dot(a, b):
+    if (not is_list(a) or not is_list(b)):
+        return np_multiply(a, b)
+    if (np_ndim(a) == 1 and np_ndim(b) == 1):
+        return _inner(a, b)
+    if (np_ndim(a) == 1):
+        return [_inner(a, column) for column in np_transpose(b)]
+    if (np_ndim(b) == 1):
+        return [_inner(row, b) for row in a]
+    let columns = np_transpose(b)
+    return [[_inner(row, column) for column in columns] for row in a]
+def np_matmul(a, b):
+    return np_dot(a, b)
+def np_inner(a, b):
+    return _inner(a, b)
+def np_outer(a, b):
+    return [[x * y for y in np_ravel(b)] for x in np_ravel(a)]
+def np_trace(a):
+    return _total(np_diag(a))
+def np_norm(a):
+    return sqrt(_total([x * x for x in np_ravel(a)]))
+def _reduce(m, width):
+    let n = len(m)
+    let det = 1
+    for c in range(n):
+        let best = c
+        for r in range(c + 1, n):
+            if (abs(m[r][c]) > abs(m[best][c])):
+                best = r
+        if (abs(m[best][c]) < 0.000000000001):
+            return 0
+        if (best != c):
+            m[c], m[best] = m[best], m[c]
+            det = -det
+        det *= m[c][c]
+        for r in range(n):
+            if (r != c):
+                let f = m[r][c] / m[c][c]
+                for k in range(c, width):
+                    m[r][k] -= f * m[c][k]
+    return det
+def _square_matrix(a):
+    if (np_ndim(a) != 2 or len(a) != len(a[0])):
+        error("a square matrix is needed")
+def np_det(a):
+    _square_matrix(a)
+    return _reduce([row[:] for row in a], len(a))
+def np_solve(a, b):
+    _square_matrix(a)
+    let n = len(a)
+    let single = np_ndim(b) == 1
+    let right = [[x] for x in b] if single else b
+    let m = [a[i] + right[i] for i in range(n)]
+    let width = len(m[0])
+    if (_reduce(m, width) == 0):
+        error("matrix is singular")
+    let x = [[m[i][k] / m[i][i] for k in range(n, width)] for i in range(n)]
+    return [row[0] for row in x] if single else x
+def np_inv(a):
+    _square_matrix(a)
+    return np_solve(a, np_eye(len(a)))
+def np_inverse(a):
+    return np_inv(a)
+def np_matrix_power(a, n):
+    _square_matrix(a)
+    if (n < 0):
+        a = np_inv(a)
+        n = -n
+    let out = np_eye(len(a))
+    for i in range(n):
+        out = np_dot(out, a)
+    return out
+def np_matrix_rank(a):
+    let m = [row[:] for row in a]
+    let rank = 0
+    for c in range(len(m[0])):
+        if (rank >= len(m)):
+            break
+        let best = rank
+        for r in range(rank + 1, len(m)):
+            if (abs(m[r][c]) > abs(m[best][c])):
+                best = r
+        if (abs(m[best][c]) < 0.0000000001):
+            continue
+        m[rank], m[best] = m[best], m[rank]
+        for r in range(rank + 1, len(m)):
+            let f = m[r][c] / m[rank][c]
+            for k in range(c, len(m[0])):
+                m[r][k] -= f * m[rank][k]
+        rank++
+    return rank
+
+# ---- more creation
+def np_empty(shape):
+    return np_zeros(shape)
+def np_zeros_like(a):
+    return np_zeros(np_shape(a))
+def np_ones_like(a):
+    return np_ones(np_shape(a))
+def np_full_like(a, value):
+    return np_full(np_shape(a), value)
+def np_logspace(start, stop, num=50):
+    return [10 ** x for x in np_linspace(start, stop, num)]
+def np_meshgrid(x, y):
+    return ([x[:] for i in range(len(y))], [[v] * len(x) for v in y])
+def np_astype(a, kind):
+    if (kind == "int"):
+        return _map(a, lambda x: int(x))
+    if (kind == "float"):
+        return _map(a, lambda x: float(x))
+    if (kind == "bool"):
+        return _map(a, lambda x: not not x)
+    if (kind == "str"):
+        return _map(a, str)
+    error("the type must be int, float, bool or str")
+
+# ---- editing
+def np_append(a, values):
+    return np_ravel(a) + np_ravel(values)
+def np_insert(a, at, value):
+    let out = a[:]
+    out.insert(at, value)
+    return out
+def np_delete(a, at):
+    if (at < 0):
+        at += len(a)
+    if (at < 0 or at >= len(a)):
+        error("index out of range")
+    return [x for i, x in enumerate(a) if i != at]
+def np_roll(a, shift):
+    let n = len(a)
+    if (n == 0):
+        return []
+    return [a[(i - shift) % n] for i in range(n)]
+def np_split(a, parts):
+    if (parts < 1 or len(a) % parts != 0):
+        error("the array does not split into equal parts")
+    let size = len(a) // parts
+    return [a[i * size:(i + 1) * size] for i in range(parts)]
+def np_squeeze(a):
+    return np_reshape(a, [n for n in np_shape(a) if n != 1])
+def np_expand_dims(a, axis):
+    let shape = np_shape(a)
+    if (axis < 0):
+        axis += len(shape) + 1
+    shape.insert(axis, 1)
+    return np_reshape(a, shape)
+def np_swapaxes(a, i, j):
+    if (np_ndim(a) != 2):
+        error("swapaxes works on 2 dimensions here")
+    if (i == j):
+        return [row[:] for row in a]
+    return np_transpose(a)
+def np_tril(a, k=0):
+    return [[x if j - i <= k else 0 for j, x in enumerate(row)] for i, row in enumerate(a)]
+def np_triu(a, k=0):
+    return [[x if j - i >= k else 0 for j, x in enumerate(row)] for i, row in enumerate(a)]
+def np_kron(a, b):
+    return [[x * y for x in ra for y in rb] for ra in a for rb in b]
+
+# ---- sets and searching
+def np_isin(a, values):
+    return _map(a, lambda x: x in values)
+def np_intersect1d(a, b):
+    let other = np_ravel(b)
+    return [x for x in np_unique(a) if x in other]
+def np_union1d(a, b):
+    return np_unique(np_ravel(a) + np_ravel(b))
+def np_setdiff1d(a, b):
+    let other = np_ravel(b)
+    return [x for x in np_unique(a) if x not in other]
+def np_searchsorted(a, v, side="left"):
+    let low = 0
+    let high = len(a)
+    while (low < high):
+        let middle = (low + high) // 2
+        if (a[middle] < v or (side == "right" and a[middle] == v)):
+            low = middle + 1
+        else:
+            high = middle
+    return low
+def np_array_equal(a, b):
+    return np_shape(a) == np_shape(b) and np_ravel(a) == np_ravel(b)
+def np_allclose(a, b, rtol=0.00001, atol=0.00000001):
+    return np_all(_bin(a, b, lambda x, y: abs(x - y) <= atol + rtol * abs(y)))
+
+# ---- statistics
+def np_average(a, weights="none"):
+    if (str(weights) == "none"):
+        return np_mean(a)
+    let total = _total(weights)
+    if (total == 0):
+        error("the weights sum to zero")
+    return _inner(a, weights) / total
+def np_cov(a, b="none"):
+    let rows = a if str(b) == "none" else [a, b]
+    let n = len(rows[0])
+    let centered = []
+    for row in rows:
+        let m = _average(row)
+        centered.append([x - m for x in row])
+    return [[_inner(p, q) / (n - 1) for q in centered] for p in centered]
+def np_corrcoef(a, b="none"):
+    let c = np_cov(a, b)
+    return [[c[i][j] / sqrt(c[i][i] * c[j][j]) for j in range(len(c))] for i in range(len(c))]
+def np_bincount(a):
+    if (len(a) == 0):
+        return []
+    let out = [0] * (max(a) + 1)
+    for x in a:
+        if (x < 0):
+            error("bincount needs values that are not negative")
+        out[x] += 1
+    return out
+def np_histogram(a, bins=10):
+    let values = np_ravel(a)
+    let low = min(values)
+    let high = max(values)
+    if (low == high):
+        low -= 0.5
+        high += 0.5
+    let width = (high - low) / bins
+    let edges = [low + i * width for i in range(bins)] + [high]
+    let counts = [0] * bins
+    for x in values:
+        let k = int((x - low) / width)
+        k = min(k, bins - 1)
+        if (x < edges[k]):
+            k--
+        elif (k < bins - 1 and x >= edges[k + 1]):
+            k++
+        counts[k] += 1
+    return (counts, edges)
+
+# ---- numeric
+def np_interp(x, xs, ys):
+    if (is_list(x)):
+        return [np_interp(v, xs, ys) for v in x]
+    if (x <= xs[0]):
+        return ys[0]
+    if (x >= xs[-1]):
+        return ys[-1]
+    let i = np_searchsorted(xs, x, "right")
+    return ys[i - 1] + (ys[i] - ys[i - 1]) * (x - xs[i - 1]) / (xs[i] - xs[i - 1])
+def np_trapezoid(y, dx=1):
+    return _total([(y[i] + y[i - 1]) / 2 * dx for i in range(1, len(y))])
+def np_gradient(y):
+    let n = len(y)
+    if (n < 2):
+        error("gradient needs two values")
+    let out = [y[1] - y[0]]
+    for i in range(1, n - 1):
+        out.append((y[i + 1] - y[i - 1]) / 2)
+    out.append(y[n - 1] - y[n - 2])
+    return out
+def np_convolve(a, b):
+    let out = [0] * (len(a) + len(b) - 1)
+    for i, x in enumerate(a):
+        for j, y in enumerate(b):
+            out[i + j] += x * y
+    return out
+def np_polyval(p, x):
+    if (is_list(x)):
+        return [np_polyval(p, v) for v in x]
+    let out = 0
+    for c in p:
+        out = out * x + c
+    return out
+def np_polyfit(x, y, degree):
+    let a = [[v ** (degree - k) for k in range(degree + 1)] for v in x]
+    return np_lstsq(a, y)
+def np_vdot(a, b):
+    return _inner(np_ravel(a), np_ravel(b))
+def np_cross(a, b):
+    if (len(a) != 3 or len(b) != 3):
+        error("cross needs two vectors of 3 values")
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+
+# ---- decompositions
+def np_cholesky(a):
+    _square_matrix(a)
+    let n = len(a)
+    let low = np_zeros([n, n])
+    for i in range(n):
+        for j in range(i + 1):
+            let rest = a[i][j]
+            for k in range(j):
+                rest -= low[i][k] * low[j][k]
+            if (i == j):
+                if (rest <= 0):
+                    error("the matrix is not positive definite")
+                low[i][j] = sqrt(rest)
+            else:
+                low[i][j] = rest / low[j][j]
+    return low
+def np_qr(a):
+    let columns = np_transpose(a)
+    let q = []
+    let r = np_zeros([len(columns), len(columns)])
+    for j, column in enumerate(columns):
+        let v = column[:]
+        for i, basis in enumerate(q):
+            r[i][j] = _inner(basis, v)
+            v = [x - r[i][j] * b for x, b in zip(v, basis)]
+        r[j][j] = sqrt(_inner(v, v))
+        if (r[j][j] < 0.0000000001):
+            error("the columns are not independent")
+        q.append([x / r[j][j] for x in v])
+    return (np_transpose(q), r)
+def np_lstsq(a, b):
+    let q, r = np_qr(a)
+    let n = len(r)
+    let right = np_dot(np_transpose(q), b)
+    let x = [0] * n
+    for i in range(n - 1, -1, -1):
+        let rest = right[i]
+        for k in range(i + 1, n):
+            rest -= r[i][k] * x[k]
+        x[i] = rest / r[i][i]
+    return x
+# eigenvalues and eigenvectors of a symmetric matrix (Jacobi)
+def np_eigh(a):
+    _square_matrix(a)
+    let n = len(a)
+    for i in range(n):
+        for j in range(n):
+            if (abs(a[i][j] - a[j][i]) > 0.0000001):
+                error("eigh needs a symmetric matrix")
+    let m = [row[:] for row in a]
+    let v = np_eye(n)
+    for sweep in range(60):
+        let off = 0
+        for i in range(n):
+            for j in range(i + 1, n):
+                off += m[i][j] * m[i][j]
+        if (off < 0.00000000000000000001):
+            break
+        for p in range(n):
+            for q in range(p + 1, n):
+                if (abs(m[p][q]) < 0.000000000000001):
+                    continue
+                let theta = (m[q][q] - m[p][p]) / (2 * m[p][q])
+                let t = (1 if theta >= 0 else -1) / (abs(theta) + sqrt(theta * theta + 1))
+                let c = 1 / sqrt(t * t + 1)
+                let s = t * c
+                for k in range(n):
+                    let x = m[k][p]
+                    let y = m[k][q]
+                    m[k][p] = c * x - s * y
+                    m[k][q] = s * x + c * y
+                for k in range(n):
+                    let x = m[p][k]
+                    let y = m[q][k]
+                    m[p][k] = c * x - s * y
+                    m[q][k] = s * x + c * y
+                for k in range(n):
+                    let x = v[k][p]
+                    let y = v[k][q]
+                    v[k][p] = c * x - s * y
+                    v[k][q] = s * x + c * y
+    let order = range(n)
+    order.sort(key=lambda i: m[i][i])
+    return ([m[i][i] for i in order], [[row[i] for i in order] for row in v])
+
+# ---- fft: a complex number is a pair [real, imaginary]
+def _fft(x, sign):
+    let n = len(x)
+    if (n == 1):
+        return [x[0]]
+    if (n % 2 == 1):
+        let out = []
+        for k in range(n):
+            let re = 0
+            let im = 0
+            for t, v in enumerate(x):
+                let angle = sign * 2 * pi * k * t / n
+                re += v[0] * cos(angle) - v[1] * sin(angle)
+                im += v[0] * sin(angle) + v[1] * cos(angle)
+            out.append([re, im])
+        return out
+    let even = _fft(x[::2], sign)
+    let odd = _fft(x[1::2], sign)
+    let half = n // 2
+    let out = [0] * n
+    for k in range(half):
+        let angle = sign * 2 * pi * k / n
+        let re = cos(angle) * odd[k][0] - sin(angle) * odd[k][1]
+        let im = cos(angle) * odd[k][1] + sin(angle) * odd[k][0]
+        out[k] = [even[k][0] + re, even[k][1] + im]
+        out[k + half] = [even[k][0] - re, even[k][1] - im]
+    return out
+def _complex(v):
+    if (is_list(v)):
+        return v
+    return [v, 0]
+def np_fft(a):
+    return _fft([_complex(v) for v in a], -1)
+def np_ifft(a):
+    let n = len(a)
+    return [[v[0] / n, v[1] / n] for v in _fft([_complex(v) for v in a], 1)]
+def np_fft_abs(a):
+    return [sqrt(v[0] * v[0] + v[1] * v[1]) for v in a]
+
+# ---- random (Park-Miller generator, can be seeded; not the same numbers as numpy)
+let _np_state = [int(random() * 2147483645) + 1]
+def np_random_seed(seed):
+    _np_state[0] = seed % 2147483646 + 1
+def _uniform():
+    _np_state[0] = _np_state[0] * 48271 % 2147483647
+    return (_np_state[0] - 1) / 2147483646
+def _random_array(shape, f):
+    return _map(np_zeros(shape), f)
+def np_random_rand(shape=1):
+    return _random_array(shape, lambda x: _uniform())
+def np_random_uniform(low, high, shape=1):
+    return _random_array(shape, lambda x: low + (high - low) * _uniform())
+def np_random_randint(low, high, shape=1):
+    return _random_array(shape, lambda x: low + int(_uniform() * (high - low)))
+def _gauss(mean, deviation):
+    return mean + deviation * sqrt(-2 * log(1 - _uniform())) * cos(2 * pi * _uniform())
+def np_random_randn(shape=1):
+    return _random_array(shape, lambda x: _gauss(0, 1))
+def np_random_normal(mean=0, deviation=1, shape=1):
+    return _random_array(shape, lambda x: _gauss(mean, deviation))
+def np_random_shuffle(a):
+    for i in range(len(a) - 1, 0, -1):
+        let j = int(_uniform() * (i + 1))
+        a[i], a[j] = a[j], a[i]
+def np_random_permutation(n):
+    let out = n[:] if is_list(n) else range(n)
+    np_random_shuffle(out)
+    return out
+def np_random_choice(a, size=1):
+    let values = range(a) if not is_list(a) else a
+    return [values[int(_uniform() * len(values))] for i in range(size)]

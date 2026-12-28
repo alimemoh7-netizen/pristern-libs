@@ -1,0 +1,56 @@
+def _csv_quoted(text, sep):
+    let rows = []
+    let row = []
+    let field = ""
+    let inside = False
+    let i = 0
+    let n = len(text)
+    while (i < n):
+        let c = text[i]
+        if (inside):
+            if (c == '"'):
+                if (i + 1 < n and text[i + 1] == '"'):
+                    field += '"'
+                    i++
+                else:
+                    inside = False
+            else:
+                field += c
+        elif (c == '"' and field == ""):
+            inside = True
+        elif (c == sep):
+            row.append(field)
+            field = ""
+        elif (c == "\n"):
+            row.append(field)
+            rows.append(row)
+            row = []
+            field = ""
+        elif (c != "\r"):
+            field += c
+        i++
+    if (field != "" or len(row) > 0):
+        row.append(field)
+        rows.append(row)
+    return rows
+def parse_csv(text, sep=","):
+    if ('"' in text):
+        return _csv_quoted(text, sep)
+    return [line.rstrip("\r").split(sep) for line in text.split("\n") if line.rstrip("\r") != ""]
+def read_csv(path, sep=","):
+    return parse_csv(readfile(path), sep)
+def _csv_field(v, sep):
+    let s = str(v)
+    if (sep in s or '"' in s or "\n" in s):
+        return '"' + s.replace('"', '""') + '"'
+    return s
+def to_csv(rows, sep=","):
+    let out = ""
+    for row in rows:
+        out += sep.join([_csv_field(v, sep) for v in row]) + "\n"
+    return out
+def csv_column(rows, name):
+    for i, title in enumerate(rows[0]):
+        if (title == name):
+            return [row[i] for row in rows[1:]]
+    error("column not found: " + name)

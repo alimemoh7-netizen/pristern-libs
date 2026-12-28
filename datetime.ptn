@@ -1,0 +1,82 @@
+import time
+
+def date_parts(d):
+    let p = d[0:10].split("-")
+    return [int(p[0]), int(p[1]), int(p[2])]
+
+def _date_two(n):
+    if (n < 10):
+        return "0" + str(n)
+    return str(n)
+
+def make_date(y, m, d):
+    let text = str(y) + "-" + _date_two(m) + "-" + _date_two(d)
+    if (_date_text(_date_days(y, m, d)) != text):
+        error("invalid date: " + text)
+    return text
+
+def _date_days(y, m, d):
+    if (m <= 2):
+        y -= 1
+    let era = y // 400
+    let yoe = y - era * 400
+    let doy = (153 * ((m + 9) % 12) + 2) // 5 + d - 1
+    let doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
+    return era * 146097 + doe - 719468
+
+def _date_text(z):
+    z += 719468
+    let era = z // 146097
+    let doe = z - era * 146097
+    let yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
+    let doy = doe - (365 * yoe + yoe // 4 - yoe // 100)
+    let mp = (5 * doy + 2) // 153
+    let d = doy - (153 * mp + 2) // 5 + 1
+    let m = mp + 3
+    if (mp >= 10):
+        m = mp - 9
+    let y = yoe + era * 400
+    if (m <= 2):
+        y += 1
+    return str(y) + "-" + _date_two(m) + "-" + _date_two(d)
+
+def _date_number(d):
+    let p = date_parts(d)
+    return _date_days(p[0], p[1], p[2])
+
+def add_days(d, n):
+    return _date_text(_date_number(d) + n)
+
+def days_between(a, b):
+    return _date_number(b) - _date_number(a)
+
+# 0 = Monday
+def weekday(d):
+    return (_date_number(d) + 3) % 7
+
+def day_name(d):
+    return ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][weekday(d)]
+def is_leap(year):
+    return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+def days_in_month(year, month):
+    if (month < 1 or month > 12):
+        error("month must be 1 to 12")
+    if (month == 2):
+        return 29 if is_leap(year) else 28
+    return 30 if month in [4, 6, 9, 11] else 31
+def add_months(date, n):
+    let p = date.split("-")
+    let total = int(p[0]) * 12 + int(p[1]) - 1 + n
+    let year = total // 12
+    let month = total % 12 + 1
+    return make_date(year, month, min(int(p[2]), days_in_month(year, month)))
+def day_of_year(date):
+    return days_between(date[:4] + "-01-01", date) + 1
+def _date_month(n):
+    return ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][n - 1]
+def _date_three(n):
+    let s = str(n)
+    return "0" * (3 - len(s)) + s
+def format_date(date, pattern="%d/%m/%Y"):
+    let p = date.split("-")
+    return pattern.replace("%Y", p[0]).replace("%m", p[1]).replace("%d", p[2]).replace("%A", day_name(date)).replace("%a", day_name(date)[:3]).replace("%B", _date_month(int(p[1]))).replace("%b", _date_month(int(p[1]))[:3]).replace("%j", _date_three(day_of_year(date)))

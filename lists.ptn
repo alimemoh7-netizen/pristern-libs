@@ -1,0 +1,122 @@
+def sorted(a):
+    let r = a + []
+    for (let i = 1, i < len(r), i++):
+        let x = r[i]
+        let j = i - 1
+        while (j >= 0 and r[j] > x):
+            r[j + 1] = r[j]
+            j--
+        r[j + 1] = x
+    return r
+def reversed(a):
+    let r = []
+    for (let i = len(a) - 1, i >= 0, i--):
+        r.append(a[i])
+    return r
+def unique(a):
+    let r = []
+    for (let i = 0, i < len(a), i++):
+        if (a[i] not in r):
+            r.append(a[i])
+    return r
+def count(a, x):
+    let n = 0
+    for (let i = 0, i < len(a), i++):
+        if (a[i] == x):
+            n++
+    return n
+def index_of(a, x):
+    for (let i = 0, i < len(a), i++):
+        if (a[i] == x):
+            return i
+    return -1
+def chunk(a, size):
+    if (size < 1):
+        error("chunk size must be at least 1")
+    return [a[i:i + size] for i in range(0, len(a), size)]
+def flatten(a):
+    let out = []
+    for x in a:
+        if (is_list(x)):
+            out += flatten(x)
+        else:
+            out.append(x)
+    return out
+def accumulate(a):
+    let out = []
+    for x in a:
+        out.append(x if len(out) == 0 else out[-1] + x)
+    return out
+def pairwise(a):
+    return [(a[i], a[i + 1]) for i in range(len(a) - 1)]
+def product(a, b):
+    return [(x, y) for x in a for y in b]
+def _lists_pick(a, k, start, chosen, out):
+    if (len(chosen) == k):
+        out.append(chosen[:])
+        return
+    for i in range(start, len(a)):
+        chosen.append(a[i])
+        _lists_pick(a, k, i + 1, chosen, out)
+        chosen.pop()
+def combinations(a, k):
+    let out = []
+    _lists_pick(a, k, 0, [], out)
+    return out
+def _lists_order(a, k, used, chosen, out):
+    if (len(chosen) == k):
+        out.append(chosen[:])
+        return
+    for i in range(len(a)):
+        if (not used[i]):
+            used[i] = True
+            chosen.append(a[i])
+            _lists_order(a, k, used, chosen, out)
+            chosen.pop()
+            used[i] = False
+def permutations(a, k=-1):
+    if (k < 0):
+        k = len(a)
+    let out = []
+    if (k <= len(a)):
+        _lists_order(a, k, [False] * len(a), [], out)
+    return out
+def take(a, n):
+    return a[:n]
+def drop(a, n):
+    return a[n:]
+def rotate(a, n):
+    if (len(a) == 0):
+        return []
+    let k = n % len(a)
+    return a[k:] + a[:k]
+def union(a, b):
+    return unique(a + b)
+def intersection(a, b):
+    return [x for x in unique(a) if x in b]
+def difference(a, b):
+    return [x for x in unique(a) if x not in b]
+def most_common(a, n=-1):
+    let found = [(x, a.count(x)) for x in unique(a)]
+    found.sort(key=lambda p: p[1], reverse=True)
+    return found if n < 0 else found[:n]
+def group_by(a, f):
+    let out = {}
+    for x in a:
+        let k = f(x)
+        if (k not in out):
+            out[k] = []
+        out[k].append(x)
+    return out
+def binary_search(a, x):
+    let low = 0
+    let high = len(a) - 1
+    while (low <= high):
+        let middle = (low + high) // 2
+        if (a[middle] == x):
+            return middle
+        if (a[middle] < x):
+            low = middle + 1
+        else:
+            high = middle - 1
+    return -1
