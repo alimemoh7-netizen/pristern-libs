@@ -23,3 +23,26 @@ def db_delete(file, key, value):
             kept.append(row)
     writefile(file, to_json(kept))
     return removed
+def db_get(file, key, value):
+    let found = db_find(file, key, value)
+    return found[0] if len(found) > 0 else {}
+def db_update(file, key, value, changes):
+    let rows = db_all(file)
+    let changed = 0
+    for row in rows:
+        if (row.get(key, "") in [value]):
+            for k, v in changes.items():
+                row[k] = v
+            changed++
+    writefile(file, to_json(rows))
+    return changed
+def db_count(file):
+    return len(db_all(file))
+def db_clear(file):
+    writefile(file, to_json([]))
+def db_sort(file, key, descending=False):
+    let rows = db_all(file)
+    rows.sort(key=lambda r: r[key], reverse=descending)
+    return rows
+def db_where(file, test):
+    return [row for row in db_all(file) if test(row)]

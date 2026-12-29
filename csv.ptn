@@ -1,3 +1,5 @@
+# the CR character, or nothing on interpreters that do not know the escape
+let _cr_csv = "\r" if len("\r") == 1 else ""
 def _csv_quoted(text, sep):
     let rows = []
     let row = []
@@ -26,7 +28,7 @@ def _csv_quoted(text, sep):
             rows.append(row)
             row = []
             field = ""
-        elif (c != "\r"):
+        elif (c != _cr_csv):
             field += c
         i++
     if (field != "" or len(row) > 0):
@@ -36,7 +38,7 @@ def _csv_quoted(text, sep):
 def parse_csv(text, sep=","):
     if ('"' in text):
         return _csv_quoted(text, sep)
-    return [line.rstrip("\r").split(sep) for line in text.split("\n") if line.rstrip("\r") != ""]
+    return [line.rstrip(_cr_csv).split(sep) for line in text.split("\n") if line.rstrip(_cr_csv) != ""]
 def read_csv(path, sep=","):
     return parse_csv(readfile(path), sep)
 def _csv_field(v, sep):
@@ -54,3 +56,32 @@ def csv_column(rows, name):
         if (title == name):
             return [row[i] for row in rows[1:]]
     error("column not found: " + name)
+def csv_value(text):
+    let t = text.strip()
+    let digits = t[1:] if t != "" and t[0] == "-" else t
+    if (digits.isdigit()):
+        return int(t)
+    if (digits.count(".") == 1 and digits.replace(".", "").isdigit()):
+        return float(t)
+    return text
+def csv_dicts(path, sep=",", numbers=False):
+    let rows = read_csv(path, sep)
+    let out = []
+    if (len(rows) == 0):
+        return out
+    for row in rows[1:]:
+        let one = {}
+        for i, title in enumerate(rows[0]):
+            let v = row[i] if i < len(row) else ""
+            one[title] = csv_value(v) if numbers else v
+        out.append(one)
+    return out
+def write_csv(path, rows, sep=","):
+    writefile(path, to_csv(rows, sep))
+def write_dicts(path, rows, columns=[], sep=","):
+    if (len(columns) == 0 and len(rows) > 0):
+        columns = rows[0].keys()
+    let table = [columns]
+    for r in rows:
+        table.append([r.get(c, "") for c in columns])
+    writefile(path, to_csv(table, sep))

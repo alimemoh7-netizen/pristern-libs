@@ -383,6 +383,34 @@ class Series:
         return DataFrame(data)
     def describe(self):
         return self.to_frame().describe()
+    def duplicated(self):
+        let seen = []
+        let out = []
+        for v in self.values:
+            out.append(v in seen)
+            seen.append(v)
+        return Series(out, self.name)
+    def mod(self, other):
+        return Series(["" if _missing(a) or _missing(b) else a % b for a, b in zip(self.values, _aligned(other, len(self.values)))], self.name)
+    def pow(self, other):
+        return Series(["" if _missing(a) or _missing(b) else a ** b for a, b in zip(self.values, _aligned(other, len(self.values)))], self.name)
+    def floordiv(self, other):
+        return Series(["" if _missing(a) or _missing(b) else a // b for a, b in zip(self.values, _aligned(other, len(self.values)))], self.name)
+    def agg(self, names):
+        let out = {}
+        let table = {"sum": lambda s: s.sum(), "mean": lambda s: s.mean(), "min": lambda s: s.min(), "max": lambda s: s.max(), "count": lambda s: s.count(), "median": lambda s: s.median(), "std": lambda s: s.std(), "nunique": lambda s: s.nunique()}
+        for name in names:
+            if (name not in table):
+                error("unknown function: " + name)
+            let f = table[name]
+            out[name] = f(self)
+        return out
+    def str_title(self):
+        return self.map(lambda v: " ".join([w[:1].upper() + w[1:].lower() for w in v.split(" ")]))
+    def str_capitalize(self):
+        return self.map(lambda v: v[:1].upper() + v[1:].lower())
+    def str_slice(self, start, stop):
+        return self.map(lambda v: v[start:stop])
     def show(self):
         for i, v in enumerate(self.values):
             ptprint(str(i) + "  " + _cell(v))
@@ -847,6 +875,63 @@ class DataFrame:
         for i in range(self.len()):
             lines.append("| " + " | ".join([_cell(self.data[n][i]) for n in self.names]) + " |")
         return "\n".join(lines)
+
+    def shift(self, periods=1):
+        return self._columns(lambda s: s.shift(periods))
+    def diff(self):
+        let numbers = self.select([n for n in self.names if _is_numeric(self.data[n])])
+        return numbers._columns(lambda s: s.diff())
+    def abs(self):
+        return self._columns(lambda s: s.abs() if _is_numeric(s.values) else s)
+    def round(self, digits=0):
+        return self._columns(lambda s: s.round(digits) if _is_numeric(s.values) else s)
+    def clip(self, lower, upper):
+        return self._columns(lambda s: s.clip(lower, upper) if _is_numeric(s.values) else s)
+    def copy(self):
+        let out = {}
+        for name in self.names:
+            out[name] = self.data[name][:]
+        return self._keep(DataFrame(out))
+    def empty(self):
+        return self.len() == 0 or len(self.names) == 0
+    def add_prefix(self, prefix):
+        let out = {}
+        for name in self.names:
+            out[prefix + name] = self.data[name]
+        return self._keep(DataFrame(out))
+    def add_suffix(self, suffix):
+        let out = {}
+        for name in self.names:
+            out[name + suffix] = self.data[name]
+        return self._keep(DataFrame(out))
+    def duplicated(self):
+        let seen = []
+        let out = []
+        for i in range(self.len()):
+            let key = [self.data[n][i] for n in self.names]
+            out.append(key in seen)
+            seen.append(key)
+        return Series(out)
+    def iterrows(self):
+        let labels = self._labels()
+        return [(labels[i], self.row(i)) for i in range(self.len())]
+    def sum_rows(self):
+        let numbers = [n for n in self.names if _is_numeric(self.data[n])]
+        return Series([_p_sum(_present([self.data[n][i] for n in numbers])) for i in range(self.len())])
+    def mean_rows(self):
+        let numbers = [n for n in self.names if _is_numeric(self.data[n])]
+        let out = []
+        for i in range(self.len()):
+            let row = _present([self.data[n][i] for n in numbers])
+            out.append("" if len(row) == 0 else _p_mean(row))
+        return Series(out)
+    def agg(self, names):
+        let out = {"index": names}
+        for column in self.names:
+            if (_is_numeric(self.data[column])):
+                let made = Series(self.data[column]).agg(names)
+                out[column] = [made[n] for n in names]
+        return DataFrame(out).set_index("index")
 
 class Rolling:
     def init(self, series, window, need):

@@ -1,6 +1,8 @@
 # A small SQL subset stored in a JSON file. It is not the real SQLite.
 import json
 
+# the CR character, or nothing on interpreters that do not know the escape
+let _cr_sql = "\r" if len("\r") == 1 else ""
 def sql_open(path):
     let tables = {}
     if (file_exists(path)):
@@ -13,7 +15,7 @@ def _sql_tokens(q):
     let n = len(q)
     while (i < n):
         let c = q[i]
-        if (c in " \t\n\r;"):
+        if (c in " \t\n;" + _cr_sql):
             i++
         elif (c == "'"):
             let text = ""
@@ -44,7 +46,7 @@ def _sql_tokens(q):
             out.append(["sign", op])
         else:
             let word = ""
-            while (i < n and q[i] not in " \t\n\r;(),*?=<>!'"):
+            while (i < n and q[i] not in " \t\n;(),*?=<>!'" + _cr_sql):
                 word += q[i]
                 i++
             out.append(["word", word])
@@ -109,51 +111,169 @@ def _sql_column(table, name):
         error("SQL: no such column: " + name)
     return name
 
-# conditions: groups joined by OR, each group joined by AND
-def _sql_where(s, table):
-    if (not _sql_accept(s, "where")):
-        return []
-    let groups = [[]]
-    while (True):
-        let column = _sql_column(table, _sql_name(s))
+# ---- columns: "age" or "table.age"
+def _sql_find(columns, name):
+    if (name in columns):
+        return name
+    let found = [c for c in columns if c.endswith("." + name)]
+    if (len(found) == 0):
+        let short = name.split(".")[-1]
+        if (short in columns):
+            return short
+        error("SQL: no such column: " + name)
+    if (len(found) > 1):
+        error("SQL: ambiguous column: " + name)
+    return found[0]
+
+# ---- conditions: OR of AND of NOT, with brackets
+def _sql_operand(s, columns):
+    let p = s["pos"]
+    if (p >= len(s["tokens"])):
+        error("SQL: expected a value")
+    let t = s["tokens"][p]
+    if (t[0] == "word" and t[1] != "?" and not _sql_is_number(t[1])):
+        s["pos"] += 1
+        return ["col", _sql_find(columns, t[1])]
+    return ["val", _sql_value(s)]
+
+def _sql_is_number(word):
+    let digits = word[1:] if word[0] == "-" else word
+    return digits.replace(".", "").isdigit()
+
+def _sql_condition(s, columns):
+    let parts = [_sql_and(s, columns)]
+    while (_sql_accept(s, "or")):
+        parts.append(_sql_and(s, columns))
+    return parts[0] if len(parts) == 1 else ["or", parts]
+
+def _sql_and(s, columns):
+    let parts = [_sql_not(s, columns)]
+    while (_sql_accept(s, "and")):
+        parts.append(_sql_not(s, columns))
+    return parts[0] if len(parts) == 1 else ["and", parts]
+
+def _sql_not(s, columns):
+    if (_sql_accept(s, "not")):
+        return ["not", _sql_not(s, columns)]
+    if (_sql_accept(s, "(")):
+        let inner = _sql_condition(s, columns)
+        _sql_expect(s, ")")
+        return inner
+    let left = _sql_operand(s, columns)
+    if (_sql_accept(s, "is")):
+        let negated = _sql_accept(s, "not")
+        _sql_expect(s, "null")
+        return ["not", ["null", left]] if negated else ["null", left]
+    let negated = _sql_accept(s, "not")
+    let node = []
+    if (_sql_accept(s, "like")):
+        node = ["like", left, _sql_operand(s, columns)]
+    elif (_sql_accept(s, "between")):
+        let low = _sql_operand(s, columns)
+        _sql_expect(s, "and")
+        node = ["between", left, low, _sql_operand(s, columns)]
+    elif (_sql_accept(s, "in")):
+        _sql_expect(s, "(")
+        let items = [_sql_operand(s, columns)]
+        while (_sql_accept(s, ",")):
+            items.append(_sql_operand(s, columns))
+        _sql_expect(s, ")")
+        node = ["in", left, items]
+    else:
         let op = _sql_peek(s)
-        if (op not in ["=", "!=", "<>", "<", ">", "<=", ">="]):
+        if (negated or op not in ["=", "==", "!=", "<>", "<", ">", "<=", ">="]):
             error("SQL: expected a comparison")
         s["pos"] += 1
-        groups[-1].append([column, op, _sql_value(s)])
-        if (_sql_accept(s, "or")):
-            groups.append([])
-        elif (not _sql_accept(s, "and")):
-            break
-    return groups
+        return ["cmp", op, left, _sql_operand(s, columns)]
+    return ["not", node] if negated else node
 
-def _sql_test(row, c):
-    let a = row[c[0]]
-    let op = c[1]
-    if (op == "="):
-        return a == c[2]
+def _sql_get(row, operand):
+    return row[operand[1]] if operand[0] == "col" else operand[1]
+
+# empty text means NULL; numbers come before texts
+def _sql_key(v):
+    if (is_text(v)):
+        return (0, "") if v == "" else (2, v)
+    return (1, v)
+
+# three answers, like SQL: 1 true, 0 false, -1 unknown (a NULL was compared)
+def _sql_compare(a, op, b):
+    if (a in [""] or b in [""]):
+        return -1
+    let x = _sql_key(a)
+    let y = _sql_key(b)
+    let same = x[0] == y[0] and x[1] == y[1]
+    let less = x[0] < y[0] or (x[0] == y[0] and x[1] < y[1])
+    if (op == "=" or op == "=="):
+        return int(same)
     if (op == "!=" or op == "<>"):
-        return a != c[2]
+        return int(not same)
     if (op == "<"):
-        return a < c[2]
-    if (op == ">"):
-        return a > c[2]
+        return int(less)
     if (op == "<="):
-        return a <= c[2]
-    return a >= c[2]
+        return int(less or same)
+    if (op == ">"):
+        return int(not less and not same)
+    return int(not less)
 
-def _sql_match(row, groups):
-    if (len(groups) == 0):
-        return True
-    for group in groups:
-        let ok = True
-        for c in group:
-            if (not _sql_test(row, c)):
-                ok = False
-                break
-        if (ok):
-            return True
-    return False
+def _sql_like(text, pattern):
+    let t = str(text).lower()
+    let p = pattern.lower()
+    let i = 0
+    let j = 0
+    let star = -1
+    let mark = 0
+    while (i < len(t)):
+        if (j < len(p) and (p[j] == "_" or (p[j] == t[i] and p[j] != "%"))):
+            i++
+            j++
+        elif (j < len(p) and p[j] == "%"):
+            star = j
+            mark = i
+            j++
+        elif (star >= 0):
+            j = star + 1
+            mark++
+            i = mark
+        else:
+            return False
+    while (j < len(p) and p[j] == "%"):
+        j++
+    return j == len(p)
+
+def _sql_truth(row, node):
+    let kind = node[0]
+    if (kind == "or" or kind == "and"):
+        let answers = [_sql_truth(row, part) for part in node[1]]
+        if (kind == "or"):
+            return 1 if 1 in answers else (-1 if -1 in answers else 0)
+        return 0 if 0 in answers else (-1 if -1 in answers else 1)
+    if (kind == "not"):
+        let answer = _sql_truth(row, node[1])
+        return -1 if answer == -1 else 1 - answer
+    if (kind == "null"):
+        return int(_sql_get(row, node[1]) in [""])
+    if (kind == "cmp"):
+        return _sql_compare(_sql_get(row, node[2]), node[1], _sql_get(row, node[3]))
+    let value = _sql_get(row, node[1])
+    if (value in [""]):
+        return -1
+    if (kind == "like"):
+        return int(_sql_like(value, _sql_get(row, node[2])))
+    if (kind == "between"):
+        let low = _sql_compare(value, ">=", _sql_get(row, node[2]))
+        let high = _sql_compare(value, "<=", _sql_get(row, node[3]))
+        return 0 if (low == 0 or high == 0) else (-1 if (low == -1 or high == -1) else 1)
+    let answers = [_sql_compare(value, "=", _sql_get(row, item)) for item in node[2]]
+    return 1 if 1 in answers else (-1 if -1 in answers else 0)
+
+def _sql_where(s, columns):
+    if (not _sql_accept(s, "where")):
+        return []
+    return _sql_condition(s, columns)
+
+def _sql_match(row, condition):
+    return len(condition) == 0 or _sql_truth(row, condition) == 1
 
 def _sql_end(s):
     if (s["pos"] < len(s["tokens"])):
@@ -164,51 +284,215 @@ def _sql_end(s):
 def _sql_save(db):
     writefile(db["path"], to_json(db["tables"]))
 
-def _sql_select(s, db):
-    let wanted = []
-    let counting = False
-    if (_sql_accept(s, "count")):
-        _sql_expect(s, "(")
-        _sql_expect(s, "*")
+# one item after SELECT: a column or COUNT SUM AVG MIN MAX, with an optional AS name
+def _sql_item(s):
+    let p = s["pos"]
+    let word = _sql_name(s)
+    let kind = word.lower()
+    let item = {"kind": "col", "column": word, "title": "", "text": word, "distinct": False}
+    if (kind in ["count", "sum", "avg", "min", "max"] and _sql_accept(s, "(")):
+        item["kind"] = kind
+        item["distinct"] = _sql_accept(s, "distinct")
+        if (_sql_accept(s, "*")):
+            if (kind != "count"):
+                error("SQL: only COUNT(*) takes *")
+            item["column"] = "*"
+        else:
+            item["column"] = _sql_name(s)
         _sql_expect(s, ")")
-        counting = True
-    elif (not _sql_accept(s, "*")):
-        wanted.append(_sql_name(s))
+        item["text"] = word + "(" + ("DISTINCT " if item["distinct"] else "") + item["column"] + ")"
+    if (_sql_accept(s, "as")):
+        item["title"] = _sql_name(s)
+    return item
+
+def _sql_total(item, rows):
+    if (item["column"] == "*"):
+        return len(rows)
+    let values = [r[item["column"]] for r in rows]
+    values = [v for v in values if v not in [""]]
+    if (item["distinct"]):
+        let seen = []
+        for v in values:
+            if (v not in seen):
+                seen.append(v)
+        values = seen
+    let kind = item["kind"]
+    if (kind == "count"):
+        return len(values)
+    if (len(values) == 0):
+        return ""
+    if (kind == "sum" or kind == "avg"):
+        let total = 0
+        for v in values:
+            total += v
+        return total / len(values) if kind == "avg" else total
+    values.sort(key=_sql_key)
+    return values[0] if kind == "min" else values[-1]
+
+def _sql_source(s, db):
+    let name = _sql_name(s)
+    if (name not in db["tables"]):
+        error("SQL: no such table: " + name)
+    let alias = name
+    _sql_accept_quiet(s, "as")
+    let next = _sql_peek(s)
+    if (next not in ["", "join", "inner", "left", "on", "where", "group", "order", "limit", "'", ",", ")"]):
+        alias = _sql_name(s)
+    let table = db["tables"][name]
+    let columns = [alias + "." + c for c in table["columns"]]
+    let rows = []
+    for r in table["rows"]:
+        let one = {}
+        for c in table["columns"]:
+            one[alias + "." + c] = r[c]
+        rows.append(one)
+    return (columns, rows)
+
+def _sql_accept_quiet(s, word):
+    if (_sql_accept(s, word)):
+        return
+
+def _sql_order_value(row, key):
+    return _sql_key(row[key])
+
+def _sql_select(s, db):
+    let distinct = _sql_accept(s, "distinct")
+    let items = []
+    if (not _sql_accept(s, "*")):
+        items.append(_sql_item(s))
         while (_sql_accept(s, ",")):
-            wanted.append(_sql_name(s))
+            items.append(_sql_item(s))
     _sql_expect(s, "from")
-    let table = _sql_table(s, db)
-    for name in wanted:
-        let checked = _sql_column(table, name)
-    let groups = _sql_where(s, table)
-    let order = ""
-    let down = False
+    let columns, rows = _sql_source(s, db)
+    let joined = False
+    while (True):
+        let outer = False
+        if (_sql_accept(s, "left")):
+            outer = True
+            _sql_accept_quiet(s, "outer")
+            _sql_expect(s, "join")
+        elif (_sql_accept(s, "inner")):
+            _sql_expect(s, "join")
+        elif (not _sql_accept(s, "join")):
+            break
+        joined = True
+        let more, others = _sql_source(s, db)
+        for c in more:
+            if (c in columns):
+                error("SQL: give the table another name: " + c)
+        columns = columns + more
+        _sql_expect(s, "on")
+        let condition = _sql_condition(s, columns)
+        let result = []
+        for left in rows:
+            let matched = False
+            for right in others:
+                let one = {}
+                for k, v in left.items():
+                    one[k] = v
+                for k, v in right.items():
+                    one[k] = v
+                if (_sql_truth(one, condition) == 1):
+                    result.append(one)
+                    matched = True
+            if (outer and not matched):
+                let one = {}
+                for k, v in left.items():
+                    one[k] = v
+                for k in more:
+                    one[k] = ""
+                result.append(one)
+        rows = result
+    if (len(items) == 0):
+        for c in columns:
+            let short = c.split(".")[-1]
+            items.append({"kind": "col", "column": c, "title": short, "text": short, "distinct": False})
+    for item in items:
+        if (item["column"] != "*"):
+            item["column"] = _sql_find(columns, item["column"])
+        if (item["title"] == ""):
+            item["title"] = item["text"] if item["kind"] != "col" else item["text"].split(".")[-1]
+    let condition = _sql_where(s, columns)
+    rows = [r for r in rows if _sql_match(r, condition)]
+    let grouping = []
+    if (_sql_accept(s, "group")):
+        _sql_expect(s, "by")
+        grouping.append(_sql_find(columns, _sql_name(s)))
+        while (_sql_accept(s, ",")):
+            grouping.append(_sql_find(columns, _sql_name(s)))
+    let totals = len([1 for i in items if i["kind"] != "col"])
+    let groups = []
+    if (len(grouping) > 0):
+        let keys = []
+        for r in rows:
+            let key = [r[g] for g in grouping]
+            if (key in keys):
+                groups[keys.index(key)].append(r)
+            else:
+                keys.append(key)
+                groups.append([r])
+        for k in range(len(grouping) - 1, -1, -1):
+            let column = grouping[k]
+            groups.sort(key=lambda g: _sql_key(g[0][column]))
+    elif (totals > 0):
+        groups = [rows]
+    else:
+        groups = [[r] for r in rows]
+    # each result keeps its source row so ORDER BY can use any column
+    let made = []
+    for group in groups:
+        let one = {}
+        for item in items:
+            if (item["kind"] == "col"):
+                one[item["title"]] = group[0][item["column"]] if len(group) > 0 else ""
+            else:
+                one[item["title"]] = _sql_total(item, group)
+        let source = {}
+        if (len(group) > 0):
+            for k, v in group[0].items():
+                source[k] = v
+        for k, v in one.items():
+            source[k] = v
+        made.append((one, source))
+    let order = []
     if (_sql_accept(s, "order")):
         _sql_expect(s, "by")
-        order = _sql_column(table, _sql_name(s))
-        if (_sql_accept(s, "desc")):
-            down = True
-        else:
-            let plain = _sql_accept(s, "asc")
+        while (True):
+            let name = _sql_item(s)
+            let key = name["text"]
+            let titles = [i["title"] for i in items]
+            if (key not in titles):
+                let same = [i["title"] for i in items if i["text"].lower() == key.lower()]
+                key = same[0] if len(same) > 0 else _sql_find(columns, key)
+            let down = _sql_accept(s, "desc")
+            if (not down):
+                _sql_accept_quiet(s, "asc")
+            order.append((key, down))
+            if (not _sql_accept(s, ",")):
+                break
+    for k in range(len(order) - 1, -1, -1):
+        let key, down = order[k]
+        made.sort(key=lambda pair: _sql_order_value(pair[1], key), reverse=down)
+    let result = [pair[0] for pair in made]
+    if (distinct):
+        let seen = []
+        for r in result:
+            if (r not in seen):
+                seen.append(r)
+        result = seen
     let limit = -1
+    let offset = 0
     if (_sql_accept(s, "limit")):
         limit = _sql_value(s)
+        if (_sql_accept(s, "offset")):
+            offset = _sql_value(s)
     _sql_end(s)
-    let rows = [r for r in table["rows"] if _sql_match(r, groups)]
-    if (counting):
-        return len(rows)
-    if (order != ""):
-        rows.sort(key=lambda r: r[order], reverse=down)
+    # a lone COUNT(*) gives a number
+    if (not joined and len(grouping) == 0 and len(items) == 1 and items[0]["text"].lower() == "count(*)" and items[0]["title"] == items[0]["text"]):
+        return result[0][items[0]["title"]] if len(result) > 0 else 0
+    result = result[offset:]
     if (limit >= 0):
-        rows = rows[0:limit]
-    if (len(wanted) == 0):
-        wanted = table["columns"]
-    let result = []
-    for r in rows:
-        let one = {}
-        for name in wanted:
-            one[name] = r[name]
-        result.append(one)
+        result = result[:limit]
     return result
 
 def sql(db, query, params=[]):
@@ -295,7 +579,7 @@ def sql(db, query, params=[]):
             changes.append([column, _sql_value(s)])
             if (not _sql_accept(s, ",")):
                 break
-        let groups = _sql_where(s, table)
+        let groups = _sql_where(s, table["columns"])
         _sql_end(s)
         let count = 0
         for row in table["rows"]:
@@ -308,7 +592,7 @@ def sql(db, query, params=[]):
     if (_sql_accept(s, "delete")):
         _sql_expect(s, "from")
         let table = _sql_table(s, db)
-        let groups = _sql_where(s, table)
+        let groups = _sql_where(s, table["columns"])
         _sql_end(s)
         let kept = [r for r in table["rows"] if not _sql_match(r, groups)]
         let count = len(table["rows"]) - len(kept)

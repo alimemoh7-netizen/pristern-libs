@@ -1,0 +1,123 @@
+# tkwidgets: more widgets built from Window, Label, Button and Entry
+import tkinter
+
+class Checkbutton:
+    def init(self, window, text, command="_none"):
+        self.text = text
+        self.checked = False
+        self.command = command
+        self.button = Button(window, "[  ] " + text, lambda: self.toggle())
+    def _draw(self):
+        self.button.set(("[x] " if self.checked else "[  ] ") + self.text)
+    def toggle(self):
+        self.checked = not self.checked
+        self._draw()
+        if (str(self.command) != "_none"):
+            let f = self.command
+            let ignored = f()
+    def get(self):
+        return self.checked
+    def set(self, value):
+        self.checked = not not value
+        self._draw()
+
+class RadioGroup:
+    def init(self, window, options, selected=0, command="_none"):
+        self.options = options
+        self.chosen = selected
+        self.command = command
+        self.buttons = []
+        for i, name in enumerate(options):
+            self.buttons.append(_radio_button(window, self, i, name))
+        self._draw()
+    def _draw(self):
+        for i, button in enumerate(self.buttons):
+            button.set(("(o) " if i == self.chosen else "( ) ") + self.options[i])
+    def choose(self, i):
+        self.chosen = i
+        self._draw()
+        if (str(self.command) != "_none"):
+            let f = self.command
+            let ignored = f()
+    def get(self):
+        return self.options[self.chosen]
+def _radio_button(window, group, i, name):
+    return Button(window, name, lambda: group.choose(i))
+
+class Spinbox:
+    def init(self, window, low, high, step=1, start="_none"):
+        self.low = low
+        self.high = high
+        self.step = step
+        self.value = low if str(start) == "_none" else start
+        self.label = Label(window, str(self.value))
+        self.plus = Button(window, "+", lambda: self.change(self.step))
+        self.minus = Button(window, "-", lambda: self.change(-self.step))
+    def change(self, amount):
+        self.set(self.value + amount)
+    def set(self, value):
+        self.value = min(max(value, self.low), self.high)
+        self.label.set(str(self.value))
+    def get(self):
+        return self.value
+
+class Listbox:
+    def init(self, window, items, command="_none"):
+        self.items = items[:]
+        self.chosen = -1
+        self.command = command
+        self.buttons = []
+        for i, name in enumerate(items):
+            self.buttons.append(_list_button(window, self, i, name))
+    def _draw(self):
+        for i, button in enumerate(self.buttons):
+            button.set(("> " if i == self.chosen else "   ") + str(self.items[i]))
+    def select(self, i):
+        self.chosen = i
+        self._draw()
+        if (str(self.command) != "_none"):
+            let f = self.command
+            let ignored = f()
+    def get(self):
+        return "" if self.chosen < 0 else self.items[self.chosen]
+    def index(self):
+        return self.chosen
+def _list_button(window, box, i, name):
+    return Button(window, "   " + str(name), lambda: box.select(i))
+
+class OptionMenu:
+    def init(self, window, options, command="_none"):
+        if (len(options) == 0):
+            error("OptionMenu needs at least one option")
+        self.options = options
+        self.chosen = 0
+        self.command = command
+        self.button = Button(window, str(options[0]) + "  v", lambda: self.next())
+    def next(self):
+        self.chosen = (self.chosen + 1) % len(self.options)
+        self.button.set(str(self.options[self.chosen]) + "  v")
+        if (str(self.command) != "_none"):
+            let f = self.command
+            let ignored = f()
+    def get(self):
+        return self.options[self.chosen]
+
+class Progressbar:
+    def init(self, window, maximum=100):
+        self.maximum = maximum
+        self.value = 0
+        self.label = Label(window, "")
+        self.set(0)
+    def set(self, value):
+        self.value = min(max(value, 0), self.maximum)
+        let full = int(round(20 * self.value / self.maximum))
+        self.label.set("[" + "#" * full + "-" * (20 - full) + "] " + str(int(round(100 * self.value / self.maximum))) + "%")
+    def step(self, amount=1):
+        self.set(self.value + amount)
+    def get(self):
+        return self.value
+
+# a message in its own window; close it with the window button
+def showinfo(title, message):
+    let box = Window(title)
+    let text = Label(box, str(message))

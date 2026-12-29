@@ -749,3 +749,142 @@ def show():
                 x -= guess
             screen.text(max(x, 0), y, c[3], c[4])
     clf()
+
+# ---- object style: fig, ax = subplots()
+class Axes:
+    def init(self, rows, cols, index):
+        self.rows = rows
+        self.cols = cols
+        self.place = index
+    def _use(self):
+        subplot(self.rows, self.cols, self.place)
+    def plot(self, x, y="_none", fmt="", color="", label="", linewidth=1.5, linestyle="", marker="", markersize=6):
+        self._use()
+        plot(x, y, fmt, color, label, linewidth, linestyle, marker, markersize)
+    def scatter(self, x, y, color="", s=36, label="", marker="o", c=""):
+        self._use()
+        scatter(x, y, color, s, label, marker, c)
+    def bar(self, x, height="_none", width=0.8, color="", label="", bottom=0):
+        self._use()
+        bar(x, height, width, color, label, bottom)
+    def barh(self, y, width="_none", height=0.8, color="", label="", left=0):
+        self._use()
+        barh(y, width, height, color, label, left)
+    def hist(self, data, bins=10, color="", label="", density=False):
+        self._use()
+        hist(data, bins, color, label, density)
+    def pie(self, x, labels=[], colors=[], autopct="", startangle=0):
+        self._use()
+        pie(x, labels, colors, autopct, startangle)
+    def boxplot(self, data, labels=[]):
+        self._use()
+        boxplot(data, labels)
+    def imshow(self, data, cmap="viridis"):
+        self._use()
+        imshow(data, cmap)
+    def fill_between(self, x, y1, y2=0, color="", label="", alpha=0.4):
+        self._use()
+        fill_between(x, y1, y2, color, label, alpha)
+    def step(self, x, y, color="", label="", where="pre"):
+        self._use()
+        step(x, y, color, label, where)
+    def stem(self, x, y="_none", color=""):
+        self._use()
+        stem(x, y, color)
+    def errorbar(self, x, y, yerr=0, color="", label="", fmt="o"):
+        self._use()
+        errorbar(x, y, yerr, color, label, fmt)
+    def stackplot(self, x, layers, labels=[], colors=[]):
+        self._use()
+        stackplot(x, layers, labels, colors)
+    def hlines(self, y, xmin, xmax, color="k", linestyle="-"):
+        self._use()
+        hlines(y, xmin, xmax, color, linestyle)
+    def vlines(self, x, ymin, ymax, color="k", linestyle="-"):
+        self._use()
+        vlines(x, ymin, ymax, color, linestyle)
+    def axhline(self, y=0, color="k", linestyle="-"):
+        self._use()
+        axhline(y, color, linestyle)
+    def axvline(self, x=0, color="k", linestyle="-"):
+        self._use()
+        axvline(x, color, linestyle)
+    def text(self, x, y, s, color="k"):
+        self._use()
+        text(x, y, s, color)
+    def set_title(self, t):
+        self._use()
+        title(t)
+    def set_xlabel(self, t):
+        self._use()
+        xlabel(t)
+    def set_ylabel(self, t):
+        self._use()
+        ylabel(t)
+    def set_xlim(self, low, high):
+        self._use()
+        xlim(low, high)
+    def set_ylim(self, low, high):
+        self._use()
+        ylim(low, high)
+    def set_xticks(self, places, labels=[]):
+        self._use()
+        xticks(places, labels)
+    def set_yticks(self, places, labels=[]):
+        self._use()
+        yticks(places, labels)
+    def set_xscale(self, kind):
+        self._use()
+        xscale(kind)
+    def set_yscale(self, kind):
+        self._use()
+        yscale(kind)
+    def grid(self, on=True):
+        self._use()
+        grid(on)
+    def legend(self, labels=[], loc="upper right"):
+        self._use()
+        legend(labels, loc)
+class Figure:
+    def init(self):
+        self.axes = []
+    def suptitle(self, t):
+        suptitle(t)
+    def tight_layout(self):
+        return
+    def savefig(self, path):
+        savefig(path)
+    def show(self):
+        show()
+def subplots(rows=1, cols=1, figsize=[6.4, 4.8]):
+    figure(figsize)
+    let fig = Figure()
+    let grid_of = [[Axes(rows, cols, r * cols + c + 1) for c in range(cols)] for r in range(rows)]
+    for row in grid_of:
+        for ax in row:
+            subplot(ax.rows, ax.cols, ax.place)
+            fig.axes.append(ax)
+    if (rows == 1 and cols == 1):
+        return (fig, grid_of[0][0])
+    if (rows == 1):
+        return (fig, grid_of[0])
+    if (cols == 1):
+        return (fig, [row[0] for row in grid_of])
+    return (fig, grid_of)
+def hlines(y, xmin, xmax, color="k", linestyle="-"):
+    let chosen = _plt_color(color)
+    for v in _plt_list(y):
+        _plt_add({"kind": "line", "x": [xmin, xmax], "y": [v, v], "color": chosen, "label": "", "width": 1.5, "style": linestyle, "marker": "", "size": 6})
+def vlines(x, ymin, ymax, color="k", linestyle="-"):
+    let chosen = _plt_color(color)
+    for v in _plt_list(x):
+        _plt_add({"kind": "line", "x": [v, v], "y": [ymin, ymax], "color": chosen, "label": "", "width": 1.5, "style": linestyle, "marker": "", "size": 6})
+def stackplot(x, layers, labels=[], colors=[]):
+    let xs = _plt_x(x)
+    let below = [0] * len(xs)
+    for i, layer in enumerate(layers):
+        let values = _plt_list(layer)
+        _plt_same(xs, values)
+        let top = [a + b for a, b in zip(below, values)]
+        fill_between(xs, top, below, colors[i] if i < len(colors) else "", labels[i] if i < len(labels) else "", 1)
+        below = top

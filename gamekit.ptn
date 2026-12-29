@@ -1,0 +1,72 @@
+# gamekit: sprites, collisions and buttons for the game screen
+import game
+
+def distance(x1, y1, x2, y2):
+    return sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2)
+def rects_overlap(a, b):
+    return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h
+def circles_overlap(x1, y1, r1, x2, y2, r2):
+    return distance(x1, y1, x2, y2) < r1 + r2
+
+class Sprite:
+    def init(self, x, y, w, h, color="red"):
+        self.x = x
+        self.y = y
+        self.w = w
+        self.h = h
+        self.color = color
+        self.vx = 0
+        self.vy = 0
+        self.alive = True
+    def draw(self, screen):
+        if (self.alive):
+            screen.rect(self.x, self.y, self.w, self.h, self.color)
+    def move(self, dx, dy):
+        self.x += dx
+        self.y += dy
+    def update(self):
+        self.move(self.vx, self.vy)
+    def hits(self, other):
+        return self.alive and other.alive and rects_overlap(self, other)
+    def contains(self, px, py):
+        return px >= self.x and px < self.x + self.w and py >= self.y and py < self.y + self.h
+    def keep_inside(self, width, height):
+        self.x = min(max(self.x, 0), width - self.w)
+        self.y = min(max(self.y, 0), height - self.h)
+    def bounce(self, width, height):
+        if (self.x <= 0 or self.x + self.w >= width):
+            self.vx = -self.vx
+        if (self.y <= 0 or self.y + self.h >= height):
+            self.vy = -self.vy
+        self.keep_inside(width, height)
+
+class TextButton:
+    def init(self, x, y, w, h, text, color="blue"):
+        self.box = Sprite(x, y, w, h, color)
+        self.text = text
+    def draw(self, screen):
+        self.box.draw(screen)
+        screen.text(self.box.x + max((self.box.w - len(self.text) * 9) / 2, 2), self.box.y + self.box.h / 2 + 6, self.text, "white")
+    def clicked(self, x, y):
+        return self.box.contains(x, y)
+
+class Grid:
+    def init(self, rows, cols, size, left=0, top=0):
+        self.rows = rows
+        self.cols = cols
+        self.size = size
+        self.left = left
+        self.top = top
+    def cell(self, x, y):
+        let c = int(floor((x - self.left) / self.size))
+        let r = int(floor((y - self.top) / self.size))
+        if (r < 0 or c < 0 or r >= self.rows or c >= self.cols):
+            return (-1, -1)
+        return (r, c)
+    def fill(self, screen, row, col, color):
+        screen.rect(self.left + col * self.size + 1, self.top + row * self.size + 1, self.size - 2, self.size - 2, color)
+    def draw(self, screen, color="gray"):
+        for r in range(self.rows + 1):
+            screen.line(self.left, self.top + r * self.size, self.left + self.cols * self.size, self.top + r * self.size, color)
+        for c in range(self.cols + 1):
+            screen.line(self.left + c * self.size, self.top, self.left + c * self.size, self.top + self.rows * self.size, color)
