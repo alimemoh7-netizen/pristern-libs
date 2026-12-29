@@ -1,0 +1,264 @@
+# qtwidgets: more widgets for pyqt. Put each one with layout.addWidget(x.widget)
+import pyqt
+
+class QCheckBox:
+    def init(self, text):
+        self.label = text
+        self.checked = False
+        self.command = "_none"
+        self.widget = QPushButton("")
+        self.widget.clicked.connect(lambda: self.toggle())
+        self._draw()
+    def _draw(self):
+        self.widget.setText(("[x] " if self.checked else "[  ] ") + self.label)
+    def isChecked(self):
+        return self.checked
+    def setChecked(self, value):
+        self.checked = not not value
+        self._draw()
+    def text(self):
+        return self.label
+    def toggle(self):
+        self.setChecked(not self.checked)
+        self._fire()
+    def connect(self, f):
+        self.command = f
+    def _fire(self):
+        if (str(self.command) != "_none"):
+            let f = self.command
+            let ignored = f()
+
+class QComboBox:
+    def init(self, items=[]):
+        self.items = items[:]
+        self.index = 0 if len(items) > 0 else -1
+        self.command = "_none"
+        self.widget = QPushButton("")
+        self.widget.clicked.connect(lambda: self.next())
+        self._draw()
+    def _draw(self):
+        self.widget.setText(str(self.currentText()) + "  v")
+    def addItem(self, item):
+        self.items.append(item)
+        if (self.index < 0):
+            self.index = 0
+        self._draw()
+    def count(self):
+        return len(self.items)
+    def currentIndex(self):
+        return self.index
+    def currentText(self):
+        return "" if self.index < 0 else self.items[self.index]
+    def setCurrentIndex(self, i):
+        if (i < 0 or i >= len(self.items)):
+            error("index out of range")
+        self.index = i
+        self._draw()
+    def next(self):
+        if (len(self.items) > 0):
+            self.index = (self.index + 1) % len(self.items)
+            self._draw()
+            self._fire()
+    def connect(self, f):
+        self.command = f
+    def _fire(self):
+        if (str(self.command) != "_none"):
+            let f = self.command
+            let ignored = f()
+
+class QRadioGroup:
+    def init(self, options):
+        self.options = options
+        self.index = 0
+        self.command = "_none"
+        self.widget = QVBoxLayout()
+        self.buttons = []
+        for i, name in enumerate(options):
+            let button = _radio(self, i)
+            self.buttons.append(button)
+            self.widget.addWidget(button)
+        self._draw()
+    def _draw(self):
+        for i, button in enumerate(self.buttons):
+            button.setText(("(o) " if i == self.index else "( ) ") + str(self.options[i]))
+    def choose(self, i):
+        self.index = i
+        self._draw()
+        self._fire()
+    def currentText(self):
+        return self.options[self.index]
+    def connect(self, f):
+        self.command = f
+    def _fire(self):
+        if (str(self.command) != "_none"):
+            let f = self.command
+            let ignored = f()
+
+def _radio(group, i):
+    let button = QPushButton("")
+    button.clicked.connect(lambda: group.choose(i))
+    return button
+
+class QSpinBox:
+    def init(self, low=0, high=99, step=1):
+        self.low = low
+        self.high = high
+        self.step = step
+        self.number = low
+        self.command = "_none"
+        self.widget = QHBoxLayout()
+        let minus = QPushButton("-")
+        self.label = QLabel("")
+        let plus = QPushButton("+")
+        minus.clicked.connect(lambda: self.move(-self.step))
+        plus.clicked.connect(lambda: self.move(self.step))
+        self.widget.addWidget(minus)
+        self.widget.addWidget(self.label)
+        self.widget.addWidget(plus)
+        self.setValue(low)
+    def setRange(self, low, high):
+        self.low = low
+        self.high = high
+        self.setValue(self.number)
+    def setValue(self, value):
+        self.number = value
+        if (self.number < self.low):
+            self.number = self.low
+        if (self.number > self.high):
+            self.number = self.high
+        self.label.setText(str(self.number))
+    def value(self):
+        return self.number
+    def move(self, amount):
+        let before = self.number
+        self.setValue(self.number + amount)
+        if (self.number != before):
+            self._fire()
+    def connect(self, f):
+        self.command = f
+    def _fire(self):
+        if (str(self.command) != "_none"):
+            let f = self.command
+            let ignored = f()
+
+class QProgressBar:
+    def init(self):
+        self.low = 0
+        self.high = 100
+        self.number = 0
+        self.widget = QLabel("")
+        self.setValue(0)
+    def setRange(self, low, high):
+        if (high <= low):
+            error("the maximum must be above the minimum")
+        self.low = low
+        self.high = high
+        self.setValue(self.number)
+    def setValue(self, value):
+        self.number = value
+        if (self.number < self.low):
+            self.number = self.low
+        if (self.number > self.high):
+            self.number = self.high
+        let part = (self.number - self.low) / (self.high - self.low)
+        let full = int(round(20 * part))
+        self.widget.setText("[" + "#" * full + "-" * (20 - full) + "] " + str(int(round(100 * part))) + "%")
+    def value(self):
+        return self.number
+
+class QListWidget:
+    def init(self):
+        self.items = []
+        self.rows = []
+        self.row = -1
+        self.command = "_none"
+        self.widget = QVBoxLayout()
+    def addItem(self, item):
+        let button = _qrow(self, len(self.items))
+        self.items.append(item)
+        self.rows.append(button)
+        self.widget.addWidget(button)
+        self._draw()
+    def addItems(self, items):
+        for x in items:
+            self.addItem(x)
+    def _draw(self):
+        for i, button in enumerate(self.rows):
+            button.setText(("> " if i == self.row else "   ") + str(self.items[i]))
+    def select(self, i):
+        self.row = i
+        self._draw()
+        self._fire()
+    def count(self):
+        return len(self.items)
+    def currentRow(self):
+        return self.row
+    def currentText(self):
+        return "" if self.row < 0 else self.items[self.row]
+    def connect(self, f):
+        self.command = f
+    def _fire(self):
+        if (str(self.command) != "_none"):
+            let f = self.command
+            let ignored = f()
+
+def _qrow(view, i):
+    let button = QPushButton("")
+    button.clicked.connect(lambda: view.select(i))
+    return button
+
+# add the widgets of a row from left to right, and rows from top to bottom
+class QGridLayout:
+    def init(self):
+        self.widget = QVBoxLayout()
+        self.rows = []
+    def addWidget(self, child, row, column=0):
+        while (len(self.rows) <= row):
+            let line = QHBoxLayout()
+            self.rows.append(line)
+            self.widget.addWidget(line)
+        self.rows[row].addWidget(child)
+
+class QMessageBox:
+    def information(self, title, message):
+        let box = QWidget()
+        box.setWindowTitle(title)
+        let layout = QVBoxLayout()
+        layout.addWidget(QLabel(str(message)))
+        box.setLayout(layout)
+        box.show()
+
+class QSlider:
+    def init(self, low=0, high=100, step=10):
+        self.low = low
+        self.high = high
+        self.step = step
+        self.number = low
+        self.command = "_none"
+        self.widget = QHBoxLayout()
+        let minus = QPushButton("<")
+        self.bar = QLabel("")
+        let plus = QPushButton(">")
+        minus.clicked.connect(lambda: self.move(-self.step))
+        plus.clicked.connect(lambda: self.move(self.step))
+        self.widget.addWidget(minus)
+        self.widget.addWidget(self.bar)
+        self.widget.addWidget(plus)
+        self.setValue(low)
+    def setValue(self, value):
+        self.number = min(max(value, self.low), self.high)
+        let full = 0 if self.high == self.low else int(round(10 * (self.number - self.low) / (self.high - self.low)))
+        self.bar.setText("=" * full + "O" + "-" * (10 - full) + " " + str(self.number))
+    def value(self):
+        return self.number
+    def move(self, amount):
+        let before = self.number
+        self.setValue(self.number + amount)
+        if (self.number != before):
+            self._fire()
+    def connect(self, f):
+        self.command = f
+    def _fire(self):
+        if (str(self.command) != "_none"):
+            let f = self.command
+            let ignored = f()

@@ -1,0 +1,207 @@
+# kivywidgets: more widgets for kivy. Put each one with layout.add_widget(x.widget)
+import kivy
+
+# on pristern.exe the text of a widget changes only through a plain variable
+def _kv_text(widget, value):
+    widget.text = value
+
+class CheckBox:
+    def init(self, text, active=False, command="_none"):
+        self.text = text
+        self.active = active
+        self.command = command
+        self.widget = Button("")
+        self.widget.bind(lambda: self.toggle())
+        self._draw()
+    def _draw(self):
+        _kv_text(self.widget, ("[x] " if self.active else "[  ] ") + self.text)
+    def set_active(self, value):
+        self.active = not not value
+        self._draw()
+    def toggle(self):
+        self.set_active(not self.active)
+        self._fire()
+    def bind(self, f):
+        self.command = f
+    def _fire(self):
+        if (str(self.command) != "_none"):
+            let f = self.command
+            let ignored = f()
+
+class Switch:
+    def init(self, active=False, command="_none"):
+        self.active = active
+        self.command = command
+        self.widget = Button("")
+        self.widget.bind(lambda: self.toggle())
+        self._draw()
+    def _draw(self):
+        _kv_text(self.widget, "ON" if self.active else "OFF")
+    def toggle(self):
+        self.active = not self.active
+        self._draw()
+        self._fire()
+    def bind(self, f):
+        self.command = f
+    def _fire(self):
+        if (str(self.command) != "_none"):
+            let f = self.command
+            let ignored = f()
+
+class ToggleButton:
+    def init(self, text, state="normal", command="_none"):
+        self.text = text
+        self.state = state
+        self.command = command
+        self.widget = Button("")
+        self.widget.bind(lambda: self.toggle())
+        self._draw()
+    def _draw(self):
+        _kv_text(self.widget, "> " + self.text + " <" if self.state == "down" else self.text)
+    def toggle(self):
+        self.state = "normal" if self.state == "down" else "down"
+        self._draw()
+        self._fire()
+    def bind(self, f):
+        self.command = f
+    def _fire(self):
+        if (str(self.command) != "_none"):
+            let f = self.command
+            let ignored = f()
+
+class Spinner:
+    def init(self, text, values, command="_none"):
+        if (len(values) == 0):
+            error("Spinner needs at least one value")
+        self.text = text
+        self.values = values
+        self.command = command
+        self.widget = Button(text)
+        self.widget.bind(lambda: self.next())
+    def next(self):
+        let i = -1
+        if (self.text in self.values):
+            i = self.values.index(self.text)
+        self.text = self.values[(i + 1) % len(self.values)]
+        _kv_text(self.widget, self.text)
+        self._fire()
+    def bind(self, f):
+        self.command = f
+    def _fire(self):
+        if (str(self.command) != "_none"):
+            let f = self.command
+            let ignored = f()
+
+class Slider:
+    def init(self, min=0, max=100, value=0, step=1, command="_none"):
+        self.low = min
+        self.high = max
+        self.step = step
+        self.value = value
+        self.command = command
+        self.widget = BoxLayout("horizontal")
+        let minus = Button("-")
+        self.label = Label("")
+        let plus = Button("+")
+        minus.bind(lambda: self.move(-self.step))
+        plus.bind(lambda: self.move(self.step))
+        self.widget.add_widget(minus)
+        self.widget.add_widget(self.label)
+        self.widget.add_widget(plus)
+        self.set_value(value)
+    def set_value(self, value):
+        self.value = value
+        if (self.value < self.low):
+            self.value = self.low
+        if (self.value > self.high):
+            self.value = self.high
+        _kv_text(self.label, str(self.value))
+    def move(self, amount):
+        let before = self.value
+        self.set_value(self.value + amount)
+        if (self.value != before):
+            self._fire()
+    def bind(self, f):
+        self.command = f
+    def _fire(self):
+        if (str(self.command) != "_none"):
+            let f = self.command
+            let ignored = f()
+
+class ProgressBar:
+    def init(self, max=100, value=0):
+        self.max = max
+        self.widget = Label("")
+        self.set_value(value)
+    def set_value(self, value):
+        self.value = value
+        if (self.value < 0):
+            self.value = 0
+        if (self.value > self.max):
+            self.value = self.max
+        let full = int(round(20 * self.value / self.max))
+        _kv_text(self.widget, "[" + "#" * full + "-" * (20 - full) + "] " + str(int(round(100 * self.value / self.max))) + "%")
+
+class ListView:
+    def init(self, items=[], command="_none"):
+        self.items = []
+        self.rows = []
+        self.selection = -1
+        self.command = command
+        self.widget = BoxLayout("vertical")
+        for x in items:
+            self.add_item(x)
+    def add_item(self, item):
+        let i = len(self.items)
+        let row = _list_row(self, i)
+        self.items.append(item)
+        self.rows.append(row)
+        self.widget.add_widget(row)
+        self._draw()
+    def _draw(self):
+        for i, row in enumerate(self.rows):
+            row.text = ("> " if i == self.selection else "   ") + str(self.items[i])
+    def select(self, i):
+        self.selection = i
+        self._draw()
+        self._fire()
+    def selected(self):
+        return "" if self.selection < 0 else self.items[self.selection]
+    def bind(self, f):
+        self.command = f
+    def _fire(self):
+        if (str(self.command) != "_none"):
+            let f = self.command
+            let ignored = f()
+
+def _list_row(view, i):
+    let row = Button("")
+    row.bind(lambda: view.select(i))
+    return row
+
+# add widgets in order: they fill the rows from left to right
+class GridLayout:
+    def init(self, cols):
+        if (cols < 1):
+            error("cols must be at least 1")
+        self.cols = cols
+        self.count = 0
+        self.widget = BoxLayout("vertical")
+        self.row = 0
+    def add_widget(self, child):
+        if (self.count % self.cols == 0):
+            self.row = BoxLayout("horizontal")
+            self.widget.add_widget(self.row)
+        self.row.add_widget(child)
+        self.count += 1
+
+# a message in its own window; close it with the window button
+class Popup:
+    def init(self, title, content):
+        self.title = title
+        self.content = content
+    def open(self):
+        let box = BoxLayout("vertical")
+        box.add_widget(Label(self.title))
+        box.add_widget(Label(str(self.content)))
+        App().run(box)
