@@ -1,0 +1,108 @@
+# collections: Counter, DefaultDict, deque, Stack, Queue
+class Counter:
+    def init(self, items=[]):
+        self.counts = {}
+        self.update(items)
+    def update(self, items):
+        for x in items:
+            self.counts[x] = self.counts.get(x, 0) + 1
+    def get(self, key):
+        return self.counts.get(key, 0)
+    def keys(self):
+        return self.counts.keys()
+    def total(self):
+        return sum(self.counts.values())
+    def most_common(self, n=-1):
+        let pairs = [(k, v) for k, v in self.counts.items()]
+        pairs.sort(key=lambda p: -p[1])
+        if (n < 0):
+            return pairs
+        return pairs[:n]
+    def elements(self):
+        let out = []
+        for k, v in self.counts.items():
+            for i in range(v):
+                out.append(k)
+        return out
+
+class DefaultDict:
+    def init(self, factory):
+        self.factory = factory
+        self.data = {}
+    def get(self, key):
+        if (key not in self.data):
+            self.data[key] = self.factory()
+        return self.data[key]
+    def set(self, key, value):
+        self.data[key] = value
+    def keys(self):
+        return self.data.keys()
+    def items(self):
+        return self.data.items()
+
+class deque:
+    def init(self, items=[], maxlen=-1):
+        self.data = []
+        self.maxlen = maxlen
+        for x in items:
+            self.append(x)
+    def append(self, x):
+        self.data.append(x)
+        if (self.maxlen >= 0 and len(self.data) > self.maxlen):
+            self.data = self.data[1:]
+    def appendleft(self, x):
+        self.data.insert(0, x)
+        if (self.maxlen >= 0 and len(self.data) > self.maxlen):
+            self.data = self.data[:-1]
+    def pop(self):
+        if (len(self.data) == 0):
+            error("pop from an empty deque")
+        return self.data.pop()
+    def popleft(self):
+        if (len(self.data) == 0):
+            error("pop from an empty deque")
+        let first = self.data[0]
+        self.data = self.data[1:]
+        return first
+    def extend(self, items):
+        for x in items:
+            self.append(x)
+    def rotate(self, n=1):
+        if (len(self.data) > 0):
+            n = n % len(self.data)
+            if (n > 0):
+                self.data = self.data[-n:] + self.data[:-n]
+    def size(self):
+        return len(self.data)
+    def tolist(self):
+        return self.data[:]
+
+class Stack:
+    def init(self):
+        self.data = []
+    def push(self, x):
+        self.data.append(x)
+    def pop(self):
+        if (len(self.data) == 0):
+            error("the stack is empty")
+        return self.data.pop()
+    def peek(self):
+        if (len(self.data) == 0):
+            error("the stack is empty")
+        return self.data[-1]
+    def empty(self):
+        return len(self.data) == 0
+    def size(self):
+        return len(self.data)
+
+class Queue:
+    def init(self):
+        self.data = deque()
+    def put(self, x):
+        self.data.append(x)
+    def get(self):
+        return self.data.popleft()
+    def empty(self):
+        return self.data.size() == 0
+    def size(self):
+        return self.data.size()

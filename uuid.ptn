@@ -1,0 +1,8 @@
+# uuid: random identifiers (version 4)
+def _uuid_hex(n):
+    let out = ""
+    for i in range(n):
+        out += "0123456789abcdef"[int(floor(random() * 16))]
+    return out
+def uuid4():
+    return _uuid_hex(8) + "-" + _uuid_hex(4) + "-4" + _uuid_hex(3) + "-" + "89ab"[int(floor(random() * 4))] + _uuid_hex(3) + "-" + _uuid_hex(12)

@@ -1,0 +1,25 @@
+# bisect: search and insert in a sorted list
+def bisect_left(a, x):
+    let low = 0
+    let high = len(a)
+    while (low < high):
+        let mid = (low + high) // 2
+        if (a[mid] < x):
+            low = mid + 1
+        else:
+            high = mid
+    return low
+def bisect_right(a, x):
+    let low = 0
+    let high = len(a)
+    while (low < high):
+        let mid = (low + high) // 2
+        if (x < a[mid]):
+            high = mid
+        else:
+            low = mid + 1
+    return low
+def bisect(a, x):
+    return bisect_right(a, x)
+def insort(a, x):
+    a.insert(bisect_right(a, x), x)

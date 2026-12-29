@@ -1,0 +1,65 @@
+# heapq: smallest item first
+def _heap_up(heap, i):
+    let item = heap[i]
+    while (i > 0):
+        let parent = (i - 1) // 2
+        if (item < heap[parent]):
+            heap[i] = heap[parent]
+            i = parent
+        else:
+            break
+    heap[i] = item
+def _heap_down(heap, i):
+    # مثل CPython: ينزل الأصغر حتى آخر الشجرة ثم يصعد العنصر
+    let n = len(heap)
+    let start = i
+    let item = heap[i]
+    while (2 * i + 1 < n):
+        let child = 2 * i + 1
+        if (child + 1 < n and not (heap[child] < heap[child + 1])):
+            child++
+        heap[i] = heap[child]
+        i = child
+    while (i > start):
+        let parent = (i - 1) // 2
+        if (item < heap[parent]):
+            heap[i] = heap[parent]
+            i = parent
+        else:
+            break
+    heap[i] = item
+def heappush(heap, item):
+    heap.append(item)
+    _heap_up(heap, len(heap) - 1)
+def heappop(heap):
+    if (len(heap) == 0):
+        error("the heap is empty")
+    let last = heap.pop()
+    if (len(heap) == 0):
+        return last
+    let top = heap[0]
+    heap[0] = last
+    _heap_down(heap, 0)
+    return top
+def heapify(heap):
+    for i in range(len(heap) // 2 - 1, -1, -1):
+        _heap_down(heap, i)
+def heapreplace(heap, item):
+    if (len(heap) == 0):
+        error("the heap is empty")
+    let top = heap[0]
+    heap[0] = item
+    _heap_down(heap, 0)
+    return top
+def heappushpop(heap, item):
+    if (len(heap) > 0 and heap[0] < item):
+        return heapreplace(heap, item)
+    return item
+def nsmallest(n, items):
+    let out = items[:]
+    out.sort()
+    return out[:max(n, 0)]
+def nlargest(n, items):
+    let out = items[:]
+    out.sort(reverse=True)
+    return out[:max(n, 0)]

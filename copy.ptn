@@ -1,0 +1,25 @@
+# copy: shallow and deep copies of lists and dictionaries
+def copy(x):
+    if (is_list(x)):
+        return x[:]
+    if (is_dict(x)):
+        let out = {}
+        for k, v in x.items():
+            out[k] = v
+        return out
+    return x
+def deepcopy(x):
+    if (is_list(x)):
+        let out = [deepcopy(v) for v in x]
+        if (str(x)[0] == "("):
+            let pair = ()
+            for v in out:
+                pair = pair + (v,)
+            return pair
+        return out
+    if (is_dict(x)):
+        let out = {}
+        for k, v in x.items():
+            out[k] = deepcopy(v)
+        return out
+    return x

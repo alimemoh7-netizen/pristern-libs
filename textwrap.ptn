@@ -1,0 +1,49 @@
+# textwrap: wrap, fill, indent, dedent, shorten
+def wrap(text, width=70):
+    if (width < 1):
+        error("width must be at least 1")
+    let lines = []
+    let line = ""
+    for word in text.split():
+        if (line != "" and len(word) > width):       # الكلمة الطويلة تكمل السطر الحالي
+            let space = width - len(line) - 1
+            if (space > 0):
+                line += " " + word[:space]
+                word = word[space:]
+        if (line != "" and len(line) + 1 + len(word) > width):
+            lines.append(line)
+            line = ""
+        if (line == ""):
+            while (len(word) > width):
+                lines.append(word[:width])
+                word = word[width:]
+            line = word
+        else:
+            line += " " + word
+    if (line != ""):
+        lines.append(line)
+    return lines
+def fill(text, width=70):
+    return "\n".join(wrap(text, width))
+def indent(text, prefix):
+    let lines = text.split("\n")
+    return "\n".join([prefix + l if l.strip() != "" else l for l in lines])
+def dedent(text):
+    let lines = text.split("\n")
+    let margin = -1
+    for l in lines:
+        if (l.strip() != ""):
+            let space = len(l) - len(l.lstrip())
+            if (margin < 0 or space < margin):
+                margin = space
+    return "\n".join([l[margin:] if l.strip() != "" else "" for l in lines])
+def shorten(text, width, placeholder=" [...]"):
+    let words = text.split()
+    let full = " ".join(words)
+    if (len(full) <= width):
+        return full
+    while (len(words) > 0 and len(" ".join(words)) + len(placeholder) > width):
+        let gone = words.pop()
+    if (len(words) == 0):
+        return placeholder.strip()
+    return " ".join(words) + placeholder

@@ -1,0 +1,29 @@
+# logging: messages with a level, to the screen or to a file
+let _log = {"level": 30, "file": ""}
+let DEBUG = 10
+let INFO = 20
+let WARNING = 30
+let ERROR = 40
+let CRITICAL = 50
+def basicConfig(level=30, filename=""):
+    _log["level"] = level
+    _log["file"] = filename
+def _log_write(level, name, message):
+    if (level < _log["level"]):
+        return
+    let line = name + ":root:" + str(message)
+    if (_log["file"] == ""):
+        ptprint(line)
+        return
+    with open(_log["file"], "a") as f:
+        f.write(line + "\n")
+def log_debug(message):
+    _log_write(10, "DEBUG", message)
+def log_info(message):
+    _log_write(20, "INFO", message)
+def log_warning(message):
+    _log_write(30, "WARNING", message)
+def log_error(message):
+    _log_write(40, "ERROR", message)
+def log_critical(message):
+    _log_write(50, "CRITICAL", message)

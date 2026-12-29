@@ -1,0 +1,33 @@
+# urllib: take a web address apart
+def urlparse(url):
+    let out = {"scheme": "", "netloc": "", "path": "", "query": "", "fragment": ""}
+    let i = url.find("#")
+    if (i >= 0):
+        out["fragment"] = url[i + 1:]
+        url = url[:i]
+    i = url.find("?")
+    if (i >= 0):
+        out["query"] = url[i + 1:]
+        url = url[:i]
+    i = url.find("://")
+    if (i >= 0):
+        out["scheme"] = url[:i].lower()
+        url = url[i + 3:]
+        let slash = url.find("/")
+        if (slash < 0):
+            slash = len(url)
+        out["netloc"] = url[:slash]
+        url = url[slash:]
+    out["path"] = url
+    return out
+def parse_qs(query):
+    let out = {}
+    for part in query.split("&"):
+        let i = part.find("=")
+        if (i < 0 or i == len(part) - 1):
+            continue
+        let key = part[:i].replace("+", " ")
+        if (key not in out):
+            out[key] = []
+        out[key].append(part[i + 1:].replace("+", " "))
+    return out

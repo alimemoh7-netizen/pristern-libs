@@ -1,0 +1,35 @@
+# unittest: small tests for your programs
+let _tests = {"passed": 0, "failed": 0}
+def assert_equal(a, b):
+    if (str(a) != str(b)):
+        error("expected " + str(b) + " but got " + str(a))
+def assert_true(value):
+    if (not value):
+        error("expected a true value")
+def assert_false(value):
+    if (value):
+        error("expected a false value")
+def assert_in(item, group):
+    if (item not in group):
+        error(str(item) + " is missing")
+def assert_almost_equal(a, b, places=7):
+    if (round(a - b, places) != 0):
+        error("expected " + str(b) + " but got " + str(a))
+def assert_raises(f):
+    let failed = False
+    try:
+        let ignored = f()
+    except:
+        failed = True
+    if (not failed):
+        error("expected an error")
+def test(name, f):
+    try:
+        let ignored = f()
+        _tests["passed"] = _tests["passed"] + 1
+        ptprint("ok    " + name)
+    except as problem:
+        _tests["failed"] = _tests["failed"] + 1
+        ptprint("FAIL  " + name + ": " + problem)
+def summary():
+    ptprint("passed " + str(_tests["passed"]) + ", failed " + str(_tests["failed"]))

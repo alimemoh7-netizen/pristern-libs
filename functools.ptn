@@ -1,0 +1,27 @@
+# functools: reduce, partial1, compose, Memo
+def reduce(f, items, start="_none"):
+    let have = str(start) != "_none"
+    let total = start
+    for x in items:
+        if (have):
+            total = f(total, x)
+        else:
+            total = x
+            have = True
+    if (not have):
+        error("reduce of an empty list needs a start value")
+    return total
+def partial1(f, first):
+    return lambda x: f(first, x)
+def compose(f, g):
+    return lambda x: f(g(x))
+def identity(x):
+    return x
+class Memo:
+    def init(self, f):
+        self.f = f
+        self.seen = {}
+    def call(self, x):
+        if (x not in self.seen):
+            self.seen[x] = self.f(x)
+        return self.seen[x]

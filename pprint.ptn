@@ -1,0 +1,19 @@
+# pprint: print big lists and dictionaries on several lines
+def pformat(x, width=80, depth=0):
+    let short = str(x)
+    if (is_text(x)):
+        short = "'" + x + "'"
+    if (len(short) + depth <= width):
+        return short
+    let pad = " " * (depth + 1)
+    if (is_list(x) and len(x) > 0):
+        return "[" + (",\n" + pad).join([pformat(v, width, depth + 1) for v in x]) + "]"
+    if (is_dict(x) and len(x.keys()) > 0):
+        let parts = []
+        for k, v in x.items():
+            let name = "'" + k + "'" if is_text(k) else str(k)
+            parts.append(name + ": " + pformat(v, width, depth + len(name) + 3))
+        return "{" + (",\n" + pad).join(parts) + "}"
+    return short
+def pprint(x, width=80):
+    ptprint(pformat(x, width))

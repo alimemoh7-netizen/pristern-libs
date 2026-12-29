@@ -1,0 +1,62 @@
+# itertools: results are lists
+def chain(a, b, c=[], d=[]):
+    let out = []
+    for part in [a, b, c, d]:
+        for x in part:
+            out.append(x)
+    return out
+def compress(data, selectors):
+    return [x for x, keep in zip(data, selectors) if keep]
+def dropwhile(f, items):
+    let out = []
+    let dropping = True
+    for x in items:
+        if (dropping and not f(x)):
+            dropping = False
+        if (not dropping):
+            out.append(x)
+    return out
+def takewhile(f, items):
+    let out = []
+    for x in items:
+        if (not f(x)):
+            break
+        out.append(x)
+    return out
+def filterfalse(f, items):
+    return [x for x in items if not f(x)]
+def zip_longest(a, b, fillvalue=""):
+    let n = max(len(a), len(b))
+    return [(a[i] if i < len(a) else fillvalue, b[i] if i < len(b) else fillvalue) for i in range(n)]
+def groupby(items, key="_same"):
+    let out = []
+    let last = []
+    for x in items:
+        let k = x
+        if (str(key) != "_same"):
+            k = key(x)
+        if (len(out) == 0 or last[0] != k):
+            out.append((k, [x]))
+            last = [k]
+        else:
+            out[-1][1].append(x)
+    return out
+def islice(items, start, stop="_none", step=1):
+    if (str(stop) == "_none"):
+        return items[0:start]
+    return items[start:stop:step]
+def cycle_n(items, n):
+    return [items[i % len(items)] for i in range(n)]
+def combinations_with_replacement(items, r):
+    let found = [[]]
+    let from = [0]
+    for size in range(r):
+        let next = []
+        let starts = []
+        for chosen, start in zip(found, from):
+            for i in range(start, len(items)):
+                next.append(chosen + [items[i]])
+                starts.append(i)
+        found = next
+        from = starts
+    return found
