@@ -1,0 +1,6 @@
+# PyQt6 for Pristern: the widgets of PyQt6 on top of pyqt and qtwidgets
+# from PyQt6.QtWidgets import QApplication, QLabel
+# Sizes and styles are accepted and ignored. Put "let" before new variables
+import pyqt
+import qtwidgets
+let PYQT_VERSION_STR = "6"

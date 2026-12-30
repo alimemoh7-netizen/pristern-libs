@@ -262,3 +262,19 @@ class QSlider:
         if (str(self.command) != "_none"):
             let f = self.command
             let ignored = f()
+
+class QRadioButton(QCheckBox):
+    def _draw(self):
+        self.widget.setText(("(o) " if self.checked else "( ) ") + self.label)
+    def toggle(self):
+        self.setChecked(True)
+        self._fire()
+
+class QGroupBox:
+    def init(self, title=""):
+        self.widget = QVBoxLayout()
+        self.widget.addWidget(QLabel(str(title)))
+    def addWidget(self, child):
+        self.widget.addWidget(child)
+    def addLayout(self, child):
+        self.widget.addLayout(child)
