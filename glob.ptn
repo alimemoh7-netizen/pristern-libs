@@ -1,0 +1,42 @@
+# glob: find files by pattern, like "data/*.csv". ** is not supported
+import os
+import fnmatch
+def has_magic(s):
+    return "*" in s or "?" in s or "[" in s
+def _join(base, name):
+    if (base == ""):
+        return name
+    if (base.endswith("/")):
+        return base + name
+    return base + "/" + name
+def glob(pattern):
+    let parts = pattern.replace("\\", "/").split("/")
+    let found = [""]
+    if (parts[0] == "" and len(parts) > 1):
+        found = ["/"]
+        parts = parts[1:]
+    let last = len(parts) - 1
+    for i in range(len(parts)):
+        let part = parts[i]
+        let next = []
+        for base in found:
+            if (not has_magic(part)):
+                let path = _join(base, part)
+                if (part == ""):
+                    if (is_dir(base)):
+                        next.append(base + "/")
+                elif (i < last or path_exists(path)):
+                    next.append(path)
+                continue
+            let folder = "." if base == "" else base
+            if (not is_dir(folder)):
+                continue
+            for name in listdir(folder):
+                if (name.startswith(".") and not part.startswith(".")):
+                    continue
+                if (fnmatch(name, part)):
+                    let path = _join(base, name)
+                    if (i == last or is_dir(path)):
+                        next.append(path)
+        found = next
+    return found

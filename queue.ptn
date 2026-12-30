@@ -1,0 +1,43 @@
+# queue: Queue (first in, first out), LifoQueue and PriorityQueue
+# There is one thread, so get on an empty queue is an error instead of waiting
+import heapq
+class Queue:
+    def init(self, maxsize=0):
+        self.maxsize = maxsize
+        self.items = []
+        self.head = 0
+    def qsize(self):
+        return len(self.items) - self.head
+    def empty(self):
+        return self.qsize() == 0
+    def full(self):
+        return self.maxsize > 0 and self.qsize() >= self.maxsize
+    def put(self, item):
+        if (self.full()):
+            error("the queue is full")
+        self._push(item)
+    def get(self):
+        if (self.empty()):
+            error("the queue is empty")
+        return self._pop()
+    def put_nowait(self, item):
+        self.put(item)
+    def get_nowait(self):
+        return self.get()
+    def _push(self, item):
+        self.items.append(item)
+    def _pop(self):
+        let item = self.items[self.head]
+        self.head += 1
+        if (self.head > 50 and self.head * 2 > len(self.items)):
+            self.items = self.items[self.head:]
+            self.head = 0
+        return item
+class LifoQueue(Queue):
+    def _pop(self):
+        return self.items.pop()
+class PriorityQueue(Queue):
+    def _push(self, item):
+        heappush(self.items, item)
+    def _pop(self):
+        return heappop(self.items)

@@ -65,7 +65,7 @@ def csv_value(text):
         return float(t)
     return text
 def csv_dicts(path, sep=",", numbers=False):
-    let rows = read_csv(path, sep)
+    let rows = parse_csv(readfile(path), sep)
     let out = []
     if (len(rows) == 0):
         return out

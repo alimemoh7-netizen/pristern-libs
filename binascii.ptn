@@ -1,0 +1,26 @@
+# binascii: text to hex and back, and crc32. The results are text
+import base64
+import hashlib
+let _crc_table = []
+def hexlify(text):
+    return b16encode(text).lower()
+def unhexlify(code):
+    return b16decode(code.upper())
+def b2a_hex(text):
+    return hexlify(text)
+def a2b_hex(code):
+    return unhexlify(code)
+def crc32(text, value=0):
+    if (len(_crc_table) == 0):
+        for n in range(256):
+            let c = n
+            for k in range(8):
+                if (c % 2 == 1):
+                    c = _x(3988292384, c // 2)
+                else:
+                    c = c // 2
+            _crc_table.append(c)
+    let c = 4294967295 - value
+    for byte in _utf8(text):
+        c = _x(_crc_table[_x(c % 256, byte)], c // 256)
+    return 4294967295 - c

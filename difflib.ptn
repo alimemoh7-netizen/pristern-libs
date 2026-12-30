@@ -1,0 +1,171 @@
+# difflib: compare two texts or two lists of lines
+# SequenceMatcher(a, b): there is no junk function argument
+class SequenceMatcher:
+    def init(self, a="", b=""):
+        self.a = a
+        self.b = b
+        self.places = {}
+        for j in range(len(b)):
+            let c = b[j]
+            if (c not in self.places):
+                self.places[c] = []
+            self.places[c].append(j)
+        # مثل autojunk: العنصر الشائع جدا في النصوص الطويلة يهمل
+        self.popular = {}
+        if (len(b) >= 200):
+            let limit = len(b) // 100 + 1
+            for c, at in self.places.items():
+                if (len(at) > limit):
+                    self.popular[c] = True
+            for c in self.popular.keys():
+                self.places[c] = []
+    def find_longest_match(self, alo, ahi, blo, bhi):
+        let a = self.a
+        let b = self.b
+        let besti = alo
+        let bestj = blo
+        let size = 0
+        let ends = {}
+        for i in range(alo, ahi):
+            let next = {}
+            if (a[i] in self.places):
+                for j in self.places[a[i]]:
+                    if (j < blo):
+                        continue
+                    if (j >= bhi):
+                        break
+                    let k = ends.get(j - 1)
+                    if (str(k) == "none"):
+                        k = 1
+                    else:
+                        k += 1
+                    next[j] = k
+                    if (k > size):
+                        besti = i - k + 1
+                        bestj = j - k + 1
+                        size = k
+            ends = next
+        while (besti > alo and bestj > blo and a[besti - 1] == b[bestj - 1]):
+            besti--
+            bestj--
+            size++
+        while (besti + size < ahi and bestj + size < bhi and a[besti + size] == b[bestj + size]):
+            size++
+        return (besti, bestj, size)
+    def get_matching_blocks(self):
+        let todo = [(0, len(self.a), 0, len(self.b))]
+        let found = []
+        while (len(todo) > 0):
+            let alo, ahi, blo, bhi = todo.pop()
+            let i, j, k = self.find_longest_match(alo, ahi, blo, bhi)
+            if (k > 0):
+                found.append((i, j, k))
+                if (alo < i and blo < j):
+                    todo.append((alo, i, blo, j))
+                if (i + k < ahi and j + k < bhi):
+                    todo.append((i + k, ahi, j + k, bhi))
+        found.sort()
+        let out = []
+        let i1, j1, k1 = 0, 0, 0
+        for block in found:
+            let i2, j2, k2 = block
+            if (i1 + k1 == i2 and j1 + k1 == j2):
+                k1 += k2
+            else:
+                if (k1 > 0):
+                    out.append((i1, j1, k1))
+                i1, j1, k1 = i2, j2, k2
+        if (k1 > 0):
+            out.append((i1, j1, k1))
+        out.append((len(self.a), len(self.b), 0))
+        return out
+    def ratio(self):
+        let total = len(self.a) + len(self.b)
+        if (total == 0):
+            return 1.0
+        let same = 0
+        for block in self.get_matching_blocks():
+            same += block[2]
+        return 2.0 * same / total
+    def get_opcodes(self):
+        let i = 0
+        let j = 0
+        let out = []
+        for block in self.get_matching_blocks():
+            let ai, bj, size = block
+            let tag = ""
+            if (i < ai and j < bj):
+                tag = "replace"
+            elif (i < ai):
+                tag = "delete"
+            elif (j < bj):
+                tag = "insert"
+            if (tag != ""):
+                out.append((tag, i, ai, j, bj))
+            i = ai + size
+            j = bj + size
+            if (size > 0):
+                out.append(("equal", ai, i, bj, j))
+        return out
+def get_close_matches(word, possibilities, n=3, cutoff=0.6):
+    let scored = []
+    for x in possibilities:
+        let score = SequenceMatcher(x, word).ratio()
+        if (score >= cutoff):
+            scored.append((score, x))
+    scored.sort(reverse=True)
+    return [pair[1] for pair in scored[:n]]
+def _groups(codes, n):
+    if (len(codes) == 0):
+        codes = [("equal", 0, 1, 0, 1)]
+    let tag, i1, i2, j1, j2 = codes[0]
+    if (tag == "equal"):
+        codes[0] = (tag, max(i1, i2 - n), i2, max(j1, j2 - n), j2)
+    tag, i1, i2, j1, j2 = codes[-1]
+    if (tag == "equal"):
+        codes[-1] = (tag, i1, min(i2, i1 + n), j1, min(j2, j1 + n))
+    let groups = []
+    let group = []
+    for code in codes:
+        tag, i1, i2, j1, j2 = code
+        if (tag == "equal" and i2 - i1 > n + n):
+            group.append((tag, i1, min(i2, i1 + n), j1, min(j2, j1 + n)))
+            groups.append(group)
+            group = []
+            i1 = max(i1, i2 - n)
+            j1 = max(j1, j2 - n)
+        group.append((tag, i1, i2, j1, j2))
+    if (len(group) > 0 and not (len(group) == 1 and group[0][0] == "equal")):
+        groups.append(group)
+    return groups
+def _span(start, stop):
+    let length = stop - start
+    if (length == 1):
+        return str(start + 1)
+    if (length == 0):
+        return str(start) + ",0"
+    return str(start + 1) + "," + str(length)
+def unified_diff(a, b, fromfile="", tofile="", n=3, lineterm="\n"):
+    let out = []
+    let started = False
+    for group in _groups(SequenceMatcher(a, b).get_opcodes(), n):
+        if (not started):
+            started = True
+            out.append("--- " + fromfile + lineterm)
+            out.append("+++ " + tofile + lineterm)
+        let first = group[0]
+        let last = group[-1]
+        out.append("@@ -" + _span(first[1], last[2]) + " +" + _span(first[3], last[4]) + " @@" + lineterm)
+        for code in group:
+            let tag, i1, i2, j1, j2 = code
+            if (tag == "equal"):
+                for line in a[i1:i2]:
+                    out.append(" " + line)
+                continue
+            if (tag == "replace" or tag == "delete"):
+                for line in a[i1:i2]:
+                    out.append("-" + line)
+            if (tag == "replace" or tag == "insert"):
+                for line in b[j1:j2]:
+                    out.append("+" + line)
+    return out

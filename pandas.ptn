@@ -1049,7 +1049,7 @@ def pd_DataFrame(data, columns=[]):
 def pd_Series(values, name=""):
     return Series(values, name)
 def pd_frame_csv(path, sep=","):
-    let rows = read_csv(path, sep)
+    let rows = parse_csv(readfile(path), sep)
     if (len(rows) == 0):
         error("the file is empty")
     let out = {}
@@ -1084,6 +1084,12 @@ def pd_concat(frames, axis=0):
                 column = column + [""] * f.len()
         out[n] = column
     return DataFrame(out)
+
+# مثل pandas: ترجع DataFrame
+def read_csv(path, sep=","):
+    return pd_frame_csv(path, sep)
+def read_json(path):
+    return pd_read_json(path)
 
 # older functions, kept for old programs
 def pd_read_csv(path):

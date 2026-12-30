@@ -1,0 +1,36 @@
+# hmac: signed hashes with md5, sha1 or sha256
+# hmac_new(key, message, "sha256").hexdigest()
+import hashlib
+def _digest(name, data):
+    if (name == "md5"):
+        return _md5(data)
+    if (name == "sha1"):
+        return _sha1(data)
+    if (name == "sha256"):
+        return _sha256(data)
+    error("unknown digest: " + name)
+def _unhex(s):
+    let digits = "0123456789abcdef"
+    return [digits.find(s[i]) * 16 + digits.find(s[i + 1]) for i in range(0, len(s), 2)]
+class _Hmac:
+    def init(self, key, message, digestmod):
+        self.digestmod = digestmod
+        self.key = _bytes(key)
+        self.data = _bytes(message)
+        if (len(self.key) > 64):
+            self.key = _unhex(_digest(digestmod, self.key))
+        while (len(self.key) < 64):
+            self.key.append(0)
+    def update(self, message):
+        self.data = self.data + _bytes(message)
+    def hexdigest(self):
+        let inner = [_x(k, 54) for k in self.key]
+        let outer = [_x(k, 92) for k in self.key]
+        let first = _unhex(_digest(self.digestmod, inner + self.data))
+        return _digest(self.digestmod, outer + first)
+def hmac_new(key, message="", digestmod="sha256"):
+    return _Hmac(key, message, digestmod)
+def hmac_digest(key, message, digestmod="sha256"):
+    return _Hmac(key, message, digestmod).hexdigest()
+def compare_digest(a, b):
+    return a == b

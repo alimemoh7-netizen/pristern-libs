@@ -1,0 +1,56 @@
+# operator: the operators as functions
+def add(a, b):
+    return a + b
+def sub(a, b):
+    return a - b
+def mul(a, b):
+    return a * b
+def truediv(a, b):
+    return a / b
+def floordiv(a, b):
+    return a // b
+def mod(a, b):
+    return a % b
+def neg(a):
+    return -a
+def pos(a):
+    return a
+def eq(a, b):
+    return a == b
+def ne(a, b):
+    return a != b
+def lt(a, b):
+    return a < b
+def le(a, b):
+    return a <= b
+def gt(a, b):
+    return a > b
+def ge(a, b):
+    return a >= b
+def truth(a):
+    return bool(a)
+def not_(a):
+    return not a
+def contains(a, b):
+    return b in a
+def concat(a, b):
+    return a + b
+def countOf(a, b):
+    let n = 0
+    for x in a:
+        if (x == b):
+            n++
+    return n
+def indexOf(a, b):
+    let i = 0
+    for x in a:
+        if (x == b):
+            return i
+        i++
+    error("indexOf: the value is not in the list")
+def getitem(a, key):
+    return a[key]
+def setitem(a, key, value):
+    a[key] = value
+def itemgetter(key):
+    return lambda a: a[key]

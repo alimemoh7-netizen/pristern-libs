@@ -1,0 +1,108 @@
+# base64: the results are text, there is no bytes type
+let _b64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+let _b32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+let _b16 = "0123456789ABCDEF"
+def _utf8(text):
+    let out = []
+    for c in text:
+        let n = ord(c)
+        if (n < 128):
+            out.append(n)
+        elif (n < 2048):
+            out.append(192 + n // 64)
+            out.append(128 + n % 64)
+        elif (n < 65536):
+            out.append(224 + n // 4096)
+            out.append(128 + n // 64 % 64)
+            out.append(128 + n % 64)
+        else:
+            out.append(240 + n // 262144)
+            out.append(128 + n // 4096 % 64)
+            out.append(128 + n // 64 % 64)
+            out.append(128 + n % 64)
+    return out
+def _text(data):
+    let out = []
+    let i = 0
+    while (i < len(data)):
+        let n = data[i]
+        let more = 0
+        if (n >= 240 and n < 248):
+            n = n % 8
+            more = 3
+        elif (n >= 224 and n < 240):
+            n = n % 16
+            more = 2
+        elif (n >= 192 and n < 224):
+            n = n % 32
+            more = 1
+        elif (n >= 128):
+            error("the data is not UTF-8 text")
+        if (i + more >= len(data)):
+            error("the data is not UTF-8 text")
+        for k in range(more):
+            let next = data[i + k + 1]
+            if (next < 128 or next >= 192):
+                error("the data is not UTF-8 text")
+            n = n * 64 + next % 64
+        out.append(chr(n))
+        i += more + 1
+    return "".join(out)
+# يحول البايتات إلى رموز بعرض bits لكل رمز
+def _encode(data, letters, bits, group):
+    let out = []
+    let buffer = 0
+    let have = 0
+    for byte in data:
+        buffer = buffer * 256 + byte
+        have += 8
+        while (have >= bits):
+            have -= bits
+            out.append(letters[buffer // 2 ** have])
+            buffer = buffer % 2 ** have
+    if (have > 0):
+        out.append(letters[buffer * 2 ** (bits - have)])
+    while (len(out) % group != 0):
+        out.append("=")
+    return "".join(out)
+def _decode(text, letters, bits, group):
+    let out = []
+    let buffer = 0
+    let have = 0
+    let used = 0
+    let pads = 0
+    for c in text:
+        if (c in " \n\r\t"):
+            continue
+        if (c == "="):
+            pads++
+            continue
+        let value = letters.find(c)
+        if (value < 0 or pads > 0):
+            error("invalid character in the encoded text")
+        used++
+        buffer = buffer * 2 ** bits + value
+        have += bits
+        if (have >= 8):
+            have -= 8
+            out.append(buffer // 2 ** have)
+            buffer = buffer % 2 ** have
+    if ((used + pads) % group != 0 or have >= bits):
+        error("incorrect padding")
+    return out
+def b64encode(text):
+    return _encode(_utf8(text), _b64, 6, 4)
+def b64decode(text):
+    return _text(_decode(text, _b64, 6, 4))
+def urlsafe_b64encode(text):
+    return b64encode(text).replace("+", "-").replace("/", "_")
+def urlsafe_b64decode(text):
+    return b64decode(text.replace("-", "+").replace("_", "/"))
+def b32encode(text):
+    return _encode(_utf8(text), _b32, 5, 8)
+def b32decode(text):
+    return _text(_decode(text, _b32, 5, 8))
+def b16encode(text):
+    return _encode(_utf8(text), _b16, 4, 2)
+def b16decode(text):
+    return _text(_decode(text, _b16, 4, 2))

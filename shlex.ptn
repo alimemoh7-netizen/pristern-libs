@@ -1,0 +1,51 @@
+# shlex: split a command line the way a shell does
+def split(s):
+    let out = []
+    let word = ""
+    let started = False
+    let i = 0
+    let n = len(s)
+    while (i < n):
+        let c = s[i]
+        if (c == " " or c == "\t" or c == "\n" or c == "\r"):
+            if (started):
+                out.append(word)
+                word = ""
+                started = False
+        elif (c == "\\"):
+            if (i + 1 >= n):
+                error("No escaped character")
+            i++
+            word += s[i]
+            started = True
+        elif (c == "'" or c == '"'):
+            started = True
+            i++
+            while (i < n and s[i] != c):
+                if (c == '"' and s[i] == "\\" and i + 1 < n and (s[i + 1] == '"' or s[i + 1] == "\\")):
+                    i++
+                word += s[i]
+                i++
+            if (i >= n):
+                error("No closing quotation")
+        else:
+            word += c
+            started = True
+        i++
+    if (started):
+        out.append(word)
+    return out
+def quote(s):
+    if (s == ""):
+        return "''"
+    let safe = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@%+=:,./-_"
+    let plain = True
+    for c in s:
+        if (c not in safe):
+            plain = False
+            break
+    if (plain):
+        return s
+    return "'" + s.replace("'", """'"'"'""") + "'"
+def join(parts):
+    return " ".join([quote(p) for p in parts])

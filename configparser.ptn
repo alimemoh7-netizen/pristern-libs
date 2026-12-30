@@ -1,0 +1,113 @@
+# configparser: read and write .ini files
+# config.get(section, key) instead of config[section][key]
+let _no_section = "\n"
+class ConfigParser:
+    def init(self):
+        self.data = {}
+        self.shared = {}
+    def read_string(self, text):
+        let section = _no_section
+        let key = ""
+        let number = 0
+        for raw in text.replace("\r", "").split("\n"):
+            number++
+            let line = raw.strip()
+            if (line == "" or line.startswith("#") or line.startswith(";")):
+                if (line == ""):
+                    key = ""
+                continue
+            if (key != "" and (raw.startswith(" ") or raw.startswith("\t"))):
+                let table = self._table(section)
+                table[key] = table[key] + "\n" + line
+                continue
+            if (line.startswith("[") and line.endswith("]")):
+                section = line[1:-1]
+                key = ""
+                if (section != "DEFAULT" and section not in self.data):
+                    self.data[section] = {}
+                continue
+            let at = line.find("=")
+            let colon = line.find(":")
+            if (at < 0 or (colon >= 0 and colon < at)):
+                at = colon
+            if (section == _no_section or at < 1):
+                error("invalid line " + str(number) + " in the config file")
+            key = line[:at].strip().lower()
+            let table = self._table(section)
+            table[key] = line[at + 1:].strip()
+    def read(self, filename):
+        if (not file_exists(filename)):
+            return []
+        self.read_string(readfile(filename))
+        return [filename]
+    def _table(self, section):
+        if (section == "DEFAULT"):
+            return self.shared
+        if (section not in self.data):
+            error("no section: " + section)
+        return self.data[section]
+    def sections(self):
+        return [name for name in self.data.keys()]
+    def add_section(self, section):
+        if (section == "DEFAULT" or section in self.data):
+            error("the section already exists: " + section)
+        self.data[section] = {}
+    def has_section(self, section):
+        return section in self.data
+    def has_option(self, section, key):
+        if (section != "DEFAULT" and section not in self.data):
+            return False
+        key = key.lower()
+        return key in self._table(section) or key in self.shared
+    def options(self, section):
+        return [pair[0] for pair in self.items(section)]
+    def items(self, section):
+        let merged = {}
+        for k, v in self.shared.items():
+            merged[k] = v
+        for k, v in self._table(section).items():
+            merged[k] = v
+        return [(k, v) for k, v in merged.items()]
+    def get(self, section, key, fallback="_none"):
+        if (self.has_option(section, key)):
+            let table = self._table(section)
+            key = key.lower()
+            if (key in table):
+                return table[key]
+            return self.shared[key]
+        if (str(fallback) == "_none"):
+            error("no option " + key + " in section " + section)
+        return fallback
+    def getint(self, section, key, fallback="_none"):
+        let v = self.get(section, key, fallback)
+        return int(v) if is_text(v) else v
+    def getfloat(self, section, key, fallback="_none"):
+        let v = self.get(section, key, fallback)
+        return float(v) if is_text(v) else v
+    def getboolean(self, section, key, fallback="_none"):
+        let v = self.get(section, key, fallback)
+        if (not is_text(v)):
+            return v
+        let low = v.lower()
+        if (low in ["1", "yes", "true", "on"]):
+            return True
+        if (low in ["0", "no", "false", "off"]):
+            return False
+        error("not a boolean: " + v)
+    def set(self, section, key, value):
+        let table = self._table(section)
+        table[key.lower()] = value
+    def to_string(self):
+        let out = ""
+        if (len(self.shared) > 0):
+            out += self._block("DEFAULT", self.shared)
+        for name, table in self.data.items():
+            out += self._block(name, table)
+        return out
+    def _block(self, name, table):
+        let out = "[" + name + "]\n"
+        for k, v in table.items():
+            out += k + " = " + str(v).replace("\n", "\n\t") + "\n"
+        return out + "\n"
+    def write(self, f):
+        f.write(self.to_string())

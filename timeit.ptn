@@ -1,0 +1,12 @@
+# timeit: measure how long a function takes, in seconds
+import time
+def default_timer():
+    return clock()
+def timeit(func, number=1000):
+    let result = 0
+    let start = clock()
+    for i in range(number):
+        result = func()
+    return clock() - start
+def repeat(func, repeat=5, number=1000):
+    return [timeit(func, number) for i in range(repeat)]

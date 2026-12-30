@@ -1,0 +1,36 @@
+# graphlib: put tasks in order, each one after the tasks it needs
+class TopologicalSorter:
+    def init(self, graph={}):
+        self.needs = {}
+        self.next = {}
+        for node, before in graph.items():
+            self._node(node)
+            for p in before:
+                self._link(p, node)
+    def _node(self, node):
+        if (node not in self.needs):
+            self.needs[node] = 0
+            self.next[node] = []
+    def _link(self, first, then):
+        self._node(first)
+        self.needs[then] = self.needs[then] + 1
+        self.next[first].append(then)
+    def add(self, node, before=[]):
+        self._node(node)
+        for p in before:
+            self._link(p, node)
+    def static_order(self):
+        let left = {}
+        for node, count in self.needs.items():
+            left[node] = count
+        let order = [node for node, count in left.items() if count == 0]
+        let i = 0
+        while (i < len(order)):
+            for node in self.next[order[i]]:
+                left[node] = left[node] - 1
+                if (left[node] == 0):
+                    order.append(node)
+            i++
+        if (len(order) < len(left)):
+            error("the tasks depend on each other in a cycle")
+        return order

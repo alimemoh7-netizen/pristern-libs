@@ -1,0 +1,72 @@
+# fnmatch: match file names against * ? [abc] [!abc]
+# fnmatch ignores letter case (like Windows), fnmatchcase does not
+# filter is called filter_names, because filter is already a Pristern function
+def _class(pat, i, c):
+    # pat[i] is "[". Gives (found, next place), or next place -1 if there is no "]"
+    let j = i + 1
+    let negate = False
+    if (j < len(pat) and pat[j] == "!"):
+        negate = True
+        j++
+    let start = j
+    if (j < len(pat) and pat[j] == "]"):
+        j++
+    while (j < len(pat) and pat[j] != "]"):
+        j++
+    if (j >= len(pat)):
+        return (False, -1)
+    let found = False
+    let k = start
+    while (k < j):
+        if (k + 2 < j and pat[k + 1] == "-"):
+            if (pat[k] <= c and c <= pat[k + 2]):
+                found = True
+            k += 3
+        else:
+            if (pat[k] == c):
+                found = True
+            k++
+    if (negate):
+        found = not found
+    return (found, j + 1)
+def fnmatchcase(name, pat):
+    let i = 0
+    let j = 0
+    let star = -1
+    let mark = 0
+    while (i < len(name)):
+        if (j < len(pat) and pat[j] == "*"):
+            star = j
+            mark = i
+            j++
+            continue
+        let ok = False
+        let next = j + 1
+        if (j < len(pat)):
+            if (pat[j] == "?"):
+                ok = True
+            elif (pat[j] == "["):
+                let found, after = _class(pat, j, name[i])
+                if (after < 0):
+                    ok = name[i] == "["
+                else:
+                    ok = found
+                    next = after
+            else:
+                ok = pat[j] == name[i]
+        if (ok):
+            i++
+            j = next
+        elif (star >= 0):
+            mark++
+            i = mark
+            j = star + 1
+        else:
+            return False
+    while (j < len(pat) and pat[j] == "*"):
+        j++
+    return j == len(pat)
+def fnmatch(name, pat):
+    return fnmatchcase(name.lower(), pat.lower())
+def filter_names(names, pat):
+    return [n for n in names if fnmatch(n, pat)]
