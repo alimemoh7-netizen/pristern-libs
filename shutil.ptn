@@ -1,0 +1,101 @@
+# like Python's shutil. Works in pristern.exe (the browser has no folders).
+import os
+import _fs
+import zipfile
+
+def _sh_join(folder, name):
+    return path_join(folder, name)
+
+def _sh_base(path):
+    return path.replace("\\", "/").rstrip("/").split("/")[-1]
+
+def copyfile(src, dst):
+    let done = _fs_copy(src, dst)
+    return done
+
+# dst may be a folder
+def copy(src, dst):
+    let target = _sh_join(dst, _sh_base(src)) if is_dir(dst) else dst
+    let done = _fs_copy(src, target)
+    return done
+
+def copy2(src, dst):
+    let done = copy(src, dst)
+    return done
+
+def copytree(src, dst, dirs_exist_ok=False):
+    if (not is_dir(src)):
+        error("not a folder: " + src)
+    if (path_exists(dst) and not (dirs_exist_ok and is_dir(dst))):
+        error("already exists: " + dst)
+    if (_fs_inside(src, dst)):
+        error("cannot copy a folder into itself")
+    let made = _fs_makedirs(dst)
+    for name in listdir(src):
+        let one = _sh_join(src, name)
+        let target = _sh_join(dst, name)
+        if (is_dir(one)):
+            let done = copytree(one, target, dirs_exist_ok)
+        else:
+            let done = _fs_copy(one, target)
+    return dst
+
+def rmtree(path, ignore_errors=False):
+    if (not is_dir(path)):
+        if (ignore_errors):
+            return
+        error("not a folder: " + path)
+    for name in listdir(path):
+        let one = _sh_join(path, name)
+        if (is_dir(one)):
+            rmtree(one, ignore_errors)
+        else:
+            let done = remove_file(one)
+    let done = remove_file(path)
+
+def move(src, dst):
+    if (not path_exists(src)):
+        error("no such file: " + src)
+    let target = _sh_join(dst, _sh_base(src)) if is_dir(dst) else dst
+    if (is_dir(src) and _fs_inside(src, target)):
+        error("cannot move a folder into itself")
+    try:
+        let done = rename_file(src, target)
+    except:
+        # another drive: copy then remove
+        if (is_dir(src)):
+            let copied = copytree(src, target)
+            rmtree(src)
+        else:
+            let copied = _fs_copy(src, target)
+            let done = remove_file(src)
+    return target
+
+# (total, used, free) in bytes
+def disk_usage(path):
+    let u = _fs_disk_usage(path)
+    return (u[0], u[1], u[2])
+
+def make_archive(base_name, format, root_dir="."):
+    if (format != "zip"):
+        error("only the zip format is supported")
+    let target = base_name + ".zip"
+    let z = ZipFile(target, "w", ZIP_DEFLATED)
+    _sh_pack(z, root_dir, "", _sh_base(target))
+    z.close()
+    return target
+
+def _sh_pack(z, folder, inside, skip):
+    for name in listdir(folder):
+        let one = _sh_join(folder, name)
+        let arc = inside + name
+        if (name == skip and not is_dir(one)):
+            continue
+        z.write(one, arc)
+        if (is_dir(one)):
+            _sh_pack(z, one, arc + "/", skip)
+
+def unpack_archive(filename, extract_dir="."):
+    let z = ZipFile(filename)
+    z.extractall(extract_dir)
+    z.close()

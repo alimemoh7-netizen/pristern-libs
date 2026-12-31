@@ -39,3 +39,10 @@ def substitute(template, values):
         out += str(values[name])
         i = j
     return out
+
+let whitespace = " \t\n\r"
+let printable = digits + ascii_letters + punctuation + whitespace
+
+def capwords(s, sep="_none"):
+    let words = s.split() if sep == "_none" else s.split(sep)
+    return (" " if sep == "_none" else sep).join([w[:1].upper() + w[1:].lower() for w in words])

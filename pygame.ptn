@@ -1,0 +1,145 @@
+# pygame-style drawing for Pristern. This is NOT the real pygame.
+# There is no blocking "while running" loop: give pygame.run() a function that draws one frame.
+#   let screen = pygame.display.set_mode((400, 300))
+#   pygame.on_key(K_LEFT, go_left)
+#   pygame.run(update, 30)
+# Keys: K_LEFT K_RIGHT K_UP K_DOWN K_SPACE. No images or sounds.
+import game
+
+let K_LEFT = "left"
+let K_RIGHT = "right"
+let K_UP = "up"
+let K_DOWN = "down"
+let K_SPACE = "space"
+
+def _pg_color(c):
+    if (is_text(c)):
+        return c
+    let digits = "0123456789abcdef"
+    let out = "#"
+    for k in range(3):
+        out += digits[c[k] // 16] + digits[c[k] % 16]
+    return out
+
+class Rect:
+    def init(self, x, y, w, h):
+        self.x = x
+        self.y = y
+        self.w = w
+        self.h = h
+        self.width = w
+        self.height = h
+
+    def move(self, dx, dy):
+        return Rect(self.x + dx, self.y + dy, self.w, self.h)
+
+    def move_ip(self, dx, dy):
+        self.x += dx
+        self.y += dy
+
+    def colliderect(self, other):
+        return self.x < other.x + other.w and other.x < self.x + self.w and self.y < other.y + other.h and other.y < self.y + self.h
+
+    def collidepoint(self, x, y):
+        return x >= self.x and x < self.x + self.w and y >= self.y and y < self.y + self.h
+
+def _pg_box(r):
+    if (is_list(r)):
+        return [r[0], r[1], r[2], r[3]]
+    return [r.x, r.y, r.w, r.h]
+
+class Surface:
+    def init(self, screen, width, height):
+        self.screen = screen
+        self.width = width
+        self.height = height
+
+    def fill(self, color):
+        self.screen.fill(_pg_color(color))
+
+    def get_width(self):
+        return self.width
+
+    def get_height(self):
+        return self.height
+
+    def get_size(self):
+        return (self.width, self.height)
+
+    def get_rect(self):
+        return Rect(0, 0, self.width, self.height)
+
+class _PgDraw:
+    # width 0 fills the shape, like pygame
+    def rect(self, surface, color, rect, width=0):
+        let r = _pg_box(rect)
+        let c = _pg_color(color)
+        if (width <= 0):
+            surface.screen.rect(r[0], r[1], r[2], r[3], c)
+            return
+        surface.screen.rect(r[0], r[1], r[2], width, c)
+        surface.screen.rect(r[0], r[1] + r[3] - width, r[2], width, c)
+        surface.screen.rect(r[0], r[1], width, r[3], c)
+        surface.screen.rect(r[0] + r[2] - width, r[1], width, r[3], c)
+
+    def circle(self, surface, color, center, radius):
+        surface.screen.circle(center[0], center[1], radius, _pg_color(color))
+
+    def line(self, surface, color, start, end):
+        surface.screen.line(start[0], start[1], end[0], end[1], _pg_color(color))
+
+    def text(self, surface, color, pos, value):
+        surface.screen.text(pos[0], pos[1], str(value), _pg_color(color))
+
+class _PgDisplay:
+    def init(self):
+        self.surface = 0
+
+    def set_mode(self, size):
+        let screen = Screen(size[0], size[1])
+        self.surface = Surface(screen, size[0], size[1])
+        return self.surface
+
+    def set_caption(self, title):
+        return
+
+    def flip(self):
+        return
+
+    def update(self):
+        return
+
+class _Pygame:
+    def init(self):
+        self.display = _PgDisplay()
+        self.draw = _PgDraw()
+
+    def Rect(self, x, y, w, h):
+        return Rect(x, y, w, h)
+
+    def _screen(self):
+        if (not is_object_set(self.display.surface)):
+            error("call pygame.display.set_mode((w, h)) first")
+        return self.display.surface.screen
+
+    def on_key(self, key, action):
+        let screen = self._screen()
+        screen.on_key(key, action)
+
+    # action(x, y)
+    def on_click(self, action):
+        let screen = self._screen()
+        screen.on_click(action)
+
+    def run(self, update, fps=30):
+        let screen = self._screen()
+        screen.every(1000 // fps, update)
+
+    def quit(self):
+        let screen = self._screen()
+        screen.stop()
+
+def is_object_set(v):
+    return not is_number(v)
+
+let pygame = _Pygame()

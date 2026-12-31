@@ -1,0 +1,109 @@
+# Real SQLite, used like Python's sqlite3. Works in pristern.exe (not in the browser or Android page).
+# NULL is read as "". Rows are tuples.
+import _sqlite
+
+def _sqlite3_first(query):
+    let words = query.replace("(", " ").split()
+    return words[0].lower() if len(words) > 0 else ""
+
+class Cursor:
+    def init(self, connection):
+        self.connection = connection
+        self.rows = []
+        self.at = 0
+        self.rowcount = -1
+        self.lastrowid = 0
+        self.description = []
+
+    def execute(self, query, params=[]):
+        let answer = self.connection._run(query, params)
+        self.description = [(name,) for name in answer[0]]
+        self.rows = answer[1]
+        self.at = 0
+        let word = _sqlite3_first(query)
+        self.rowcount = answer[2] if word in ["insert", "update", "delete", "replace"] else -1
+        self.lastrowid = answer[3]
+        return self
+
+    def executemany(self, query, many):
+        let total = 0
+        for params in many:
+            self.execute(query, params)
+            total += max(self.rowcount, 0)
+        self.rowcount = total
+        return self
+
+    def fetchone(self):
+        if (self.at >= len(self.rows)):
+            return
+        self.at += 1
+        return self.rows[self.at - 1]
+
+    def fetchmany(self, size=1):
+        let part = self.rows[self.at:self.at + size]
+        self.at += len(part)
+        return part
+
+    def fetchall(self):
+        let part = self.rows[self.at:]
+        self.at = len(self.rows)
+        return part
+
+    def close(self):
+        self.rows = []
+        self.at = 0
+
+class Connection:
+    def init(self, path):
+        if (not _sqlite_available()):
+            error("sqlite3 needs pristern.exe on Windows 10 or newer (it does not work in the browser)")
+        self.handle = _sqlite_open(path)
+        if (self.handle == 0):
+            error("file is not a database: " + path)
+        self.in_transaction = False
+        self.total_changes = 0
+
+    def _run(self, query, params):
+        # like Python: a change opens a transaction that commit() saves
+        let word = _sqlite3_first(query)
+        let changing = word in ["insert", "update", "delete", "replace"]
+        if (changing and not self.in_transaction):
+            let done = _sqlite_run(self.handle, "BEGIN", [])
+            self.in_transaction = True
+        let answer = _sqlite_run(self.handle, query, params)
+        self.in_transaction = answer[4]
+        if (changing):
+            self.total_changes += answer[2]
+        return answer
+
+    def cursor(self):
+        return Cursor(self)
+
+    def execute(self, query, params=[]):
+        let c = Cursor(self)
+        return c.execute(query, params)
+
+    def executemany(self, query, many):
+        let c = Cursor(self)
+        return c.executemany(query, many)
+
+    def executescript(self, text):
+        self.commit()
+        _sqlite_script(self.handle, text)
+
+    def commit(self):
+        if (self.in_transaction):
+            let done = _sqlite_run(self.handle, "COMMIT", [])
+            self.in_transaction = False
+
+    def rollback(self):
+        if (self.in_transaction):
+            let done = _sqlite_run(self.handle, "ROLLBACK", [])
+            self.in_transaction = False
+
+    # closing without commit() loses the changes, like Python
+    def close(self):
+        _sqlite_close(self.handle)
+
+def connect(path):
+    return Connection(path)

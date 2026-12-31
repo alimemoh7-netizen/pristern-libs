@@ -1,0 +1,97 @@
+# like Python's zipfile: real zip files. Works in pristern.exe (not in the browser).
+# read() gives text. Files are written when you call close().
+import os
+import _fs
+
+let ZIP_STORED = 0
+let ZIP_DEFLATED = 8
+
+class ZipInfo:
+    def init(self, row):
+        self.filename = row[0]
+        self.file_size = row[1]
+        self.compress_size = row[2]
+        self.compress_type = row[3]
+
+    def is_dir(self):
+        return self.filename.endswith("/")
+
+class ZipFile:
+    def init(self, file, mode="r", compression=ZIP_STORED):
+        if (mode not in ["r", "w", "a", "x"]):
+            error("ZipFile mode must be r, w, a or x")
+        if (mode == "x" and file_exists(file)):
+            error("already exists: " + file)
+        self.filename = file
+        self.mode = mode
+        self.compression = compression
+        self.pending = []
+        self.closed = False
+        if (mode == "r"):
+            let check = _zip_list(file)
+
+    def _open(self):
+        if (self.closed):
+            error("the zip file is closed")
+
+    def _rows(self):
+        self._open()
+        if (self.mode == "r" or (self.mode == "a" and file_exists(self.filename))):
+            return _zip_list(self.filename)
+        return []
+
+    def namelist(self):
+        let names = [row[0] for row in self._rows()]
+        for item in self.pending:
+            names.append(item[0])
+        return names
+
+    def infolist(self):
+        return [ZipInfo(row) for row in self._rows()]
+
+    def getinfo(self, name):
+        for row in self._rows():
+            if (row[0] == name):
+                return ZipInfo(row)
+        error("no file named " + name + " in the zip file")
+
+    def read(self, name):
+        self._open()
+        return _zip_read(self.filename, name)
+
+    def extract(self, member, path="."):
+        self._open()
+        return _zip_extract(self.filename, member, path)
+
+    def extractall(self, path=".", members=[]):
+        let names = members if len(members) > 0 else self.namelist()
+        for name in names:
+            let done = _zip_extract(self.filename, name, path)
+
+    def _writing(self):
+        self._open()
+        if (self.mode == "r"):
+            error("the zip file is open for reading only")
+
+    def writestr(self, name, data):
+        self._writing()
+        self.pending.append([name, False, data])
+
+    def write(self, filename, arcname=""):
+        self._writing()
+        if (not file_exists(filename) and not _sh_is_folder(filename)):
+            error("cannot open file " + filename)
+        self.pending.append([arcname if arcname != "" else filename, True, filename])
+
+    def close(self):
+        if (self.closed):
+            return
+        if (self.mode != "r"):
+            let done = _zip_write(self.filename, self.pending, self.compression, self.mode == "a")
+        self.closed = True
+
+def _sh_is_folder(path):
+    return is_dir(path)
+
+def is_zipfile(path):
+    return _zip_check(path)

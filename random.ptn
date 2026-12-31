@@ -30,3 +30,27 @@ def choices(a, k=1):
     return [choice(a) for i in range(k)]
 def gauss(mu=0, sigma=1):
     return mu + sigma * sqrt(-2 * log(1 - random())) * cos(2 * pi * random())
+
+def triangular(low=0.0, high=1.0, mode="_none"):
+    if (high == low):
+        return low
+    let u = random()
+    let c = 0.5 if str(mode) == "_none" else (mode - low) / (high - low)
+    if (u > c):
+        u = 1.0 - u
+        c = 1.0 - c
+        let t = low
+        low = high
+        high = t
+    return low + (high - low) * sqrt(u * c)
+
+def expovariate(lambd=1.0):
+    return -log(1.0 - random()) / lambd
+
+def normalvariate(mu=0.0, sigma=1.0):
+    let u = 1.0 - random()
+    let v = random()
+    return mu + sigma * sqrt(-2 * log(u)) * cos(2 * 3.141592653589793 * v)
+
+def lognormvariate(mu, sigma):
+    return exp(normalvariate(mu, sigma))

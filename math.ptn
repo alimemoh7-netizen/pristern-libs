@@ -85,3 +85,60 @@ def perm(n, k):
     return out
 def isclose(a, b, rel_tol=0.000000001, abs_tol=0.0):
     return abs(a - b) <= max(rel_tol * max(abs(a), abs(b)), abs_tol)
+
+# ---- more of Python's math
+def fsum(items):
+    let total = 0.0
+    let lost = 0.0
+    for x in items:
+        let t = total + x
+        if (abs(total) >= abs(x)):
+            lost += (total - t) + x
+        else:
+            lost += (x - t) + total
+        total = t
+    return total + lost
+
+def fmod(x, y):
+    if (y == 0):
+        error("math domain error")
+    let q = x / y
+    let n = floor(q) if q >= 0 else ceil(q)
+    return float(x - n * y)
+
+def modf(x):
+    let n = floor(x) if x >= 0 else ceil(x)
+    return (float(x - n), float(n))
+
+def log1p(x):
+    let y = 1.0 + x
+    if (y == 1.0):
+        return float(x)
+    return log(y) * x / (y - 1.0)
+
+def expm1(x):
+    let u = exp(x)
+    if (u == 1.0):
+        return float(x)
+    if (u - 1.0 == -1.0):
+        return -1.0
+    return (u - 1.0) * x / log(u)
+
+def asinh(x):
+    let a = abs(x)
+    let r = log1p(a + a * a / (1 + sqrt(a * a + 1)))
+    return r if x >= 0 else -r
+
+def acosh(x):
+    return log(x + sqrt(x * x - 1))
+
+def atanh(x):
+    return 0.5 * log1p(2 * x / (1 - x))
+
+def sumprod(p, q):
+    if (len(p) != len(q)):
+        error("inputs are not the same length")
+    let total = 0
+    for a, b in zip(p, q):
+        total += a * b
+    return total

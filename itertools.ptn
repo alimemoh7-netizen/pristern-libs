@@ -60,3 +60,70 @@ def combinations_with_replacement(items, r):
         found = next
         from = starts
     return found
+
+# ---- more of Python's itertools (results are lists)
+def accumulate(items, func="_none", initial="_none"):
+    let out = []
+    let have = str(initial) != "_none"
+    let total = initial
+    if (have):
+        out.append(total)
+    for x in items:
+        if (not have):
+            total = x
+            have = True
+        elif (str(func) == "_none"):
+            total = total + x
+        else:
+            total = func(total, x)
+        out.append(total)
+    return out
+
+def product(a, b="_none", c="_none", d="_none", repeat=1):
+    let pools = []
+    for p in [a, b, c, d]:
+        if (str(p) != "_none"):
+            pools.append(p)
+    let all = pools * repeat
+    let found = [[]]
+    for pool in all:
+        found = [done + [x] for done in found for x in pool]
+    return [tuple(one) for one in found]
+
+def permutations(items, r="_none"):
+    let n = len(items)
+    let size = n if str(r) == "_none" else r
+    if (size > n):
+        return []
+    let found = [[]]
+    for k in range(size):
+        found = [done + [i] for done in found for i in range(n) if i not in done]
+    return [tuple([items[i] for i in one]) for one in found]
+
+def combinations(items, r):
+    let found = [[]]
+    for k in range(r):
+        found = [done + [i] for done in found for i in range(done[-1] + 1 if len(done) > 0 else 0, len(items))]
+    return [tuple([items[i] for i in one]) for one in found]
+
+def repeat(value, times):
+    return [value for k in range(times)]
+
+def pairwise(items):
+    return [(items[i], items[i + 1]) for i in range(len(items) - 1)]
+
+def batched(items, n):
+    if (n < 1):
+        error("n must be at least one")
+    return [tuple(items[i:i + n]) for i in range(0, len(items), n)]
+
+def starmap(f, rows):
+    let out = []
+    for row in rows:
+        if (len(row) == 2):
+            out.append(f(row[0], row[1]))
+        elif (len(row) == 3):
+            out.append(f(row[0], row[1], row[2]))
+        else:
+            error("starmap takes rows of 2 or 3 values")
+    return out

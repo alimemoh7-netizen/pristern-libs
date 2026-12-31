@@ -1,0 +1,11 @@
+# like Python's sys: argv, platform, exit. In the browser platform is "web".
+import _sys
+
+let argv = _sys_argv()
+let platform = _sys_platform()
+let version = "Pristern 2.5"
+let maxsize = 9000000000000000000
+let path = ["."]
+
+def exit(code=0):
+    let done = _sys_exit(code)

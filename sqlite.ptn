@@ -1,9 +1,16 @@
-# A small SQL subset stored in a JSON file. It is not the real SQLite.
+# In pristern.exe this is the real SQLite. The browser and Android page have no SQLite,
+# so there (and for older JSON database files) a small SQL subset stored in JSON is used.
 import json
+import _sqlite
 
 # the CR character, or nothing on interpreters that do not know the escape
 let _cr_sql = "\r" if len("\r") == 1 else ""
 def sql_open(path):
+    if (_sqlite_available()):
+        let handle = _sqlite_open(path)
+        # 0 means an old JSON database file
+        if (handle != 0):
+            return {"path": path, "native": handle}
     let tables = {}
     if (file_exists(path)):
         tables = from_json(readfile(path))
@@ -495,7 +502,28 @@ def _sql_select(s, db):
         result = result[:limit]
     return result
 
+def _sql_native(db, query, params):
+    let answer = _sqlite_run(db["native"], query, params)
+    let names = answer[0]
+    let words = query.lower().replace("(", " ").split()
+    if (words[0] in ["insert", "update", "delete", "replace"]):
+        return answer[2]
+    if (len(names) == 0):
+        return 0
+    let rows = []
+    for r in answer[1]:
+        let one = {}
+        for name, value in zip(names, r):
+            one[name] = value
+        rows.append(one)
+    # a lone COUNT(*) gives a number
+    if (len(names) == 1 and names[0].lower() == "count(*)" and len(rows) == 1 and "group" not in words and "join" not in words):
+        return rows[0][names[0]]
+    return rows
+
 def sql(db, query, params=[]):
+    if ("native" in db):
+        return _sql_native(db, query, params)
     let s = {"tokens": _sql_tokens(query), "pos": 0, "params": params, "used": 0}
     let tables = db["tables"]
     if (_sql_accept(s, "select")):
