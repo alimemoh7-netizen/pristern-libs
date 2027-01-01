@@ -1,0 +1,66 @@
+PIL | like Pillow (PIL): PNG, JPG and BMP images. Works in pristern.exe (not in the browser).
+argparse | like Python's argparse (the common parts)
+base64 | base64: the results are text, there is no bytes type
+binascii | binascii: text to hex and back, and crc32. The results are text
+bisect | bisect: search and insert in a sorted list
+calendar | calendar: Monday is day 0
+collections | collections: Counter, DefaultDict, deque, Stack, Queue
+colorsys | colorsys: all values are between 0 and 1
+configparser | configparser: read and write .ini files
+copy | copy: shallow and deep copies of lists and dictionaries
+csv | the CR character, or nothing on interpreters that do not know the escape
+database | 
+datetime | 
+decimal | like Python's decimal: exact decimal numbers, ROUND_HALF_EVEN, precision 28.
+difflib | difflib: compare two texts or two lists of lines
+fnmatch | fnmatch: match file names against * ? [abc] [!abc]
+fractions | fractions: exact fractions
+functools | functools: reduce, partial1, compose, Memo
+gamekit | gamekit: sprites, collisions and buttons for the game screen
+glob | glob: find files by pattern, like "data/*.csv". ** is not supported
+graphlib | graphlib: put tasks in order, each one after the tasks it needs
+hashlib | hashlib: md5, sha1 and sha256. Correct results, but slow for long texts
+heapq | heapq: smallest item first
+hmac | hmac: signed hashes with md5, sha1 or sha256
+html | html: escape and unescape
+itertools | itertools: results are lists
+kivywidgets | kivywidgets: more widgets for kivy. Put each one with layout.add_widget(x.widget)
+lists | 
+logging | like Python's logging: levels, format, file. Messages go to the screen (Python uses stderr).
+math | 
+matplotlib | matplotlib written in Pristern: draws to SVG (savefig) or to a game screen (show)
+num | 
+numpy | numpy written in Pristern: arrays are nested lists
+operator | operator: the operators as functions
+pandas | pandas written in Pristern. A missing value is the empty text ""
+pathlib | pathlib: Path objects
+pickle | like Python's pickle: None, True/False, numbers, texts, lists, tuples, dictionaries.
+plot | 
+ppm | ppm: install Pristern libraries from inside a program (like pip). Computer only.
+pprint | pprint: print big lists and dictionaries on several lines
+pygame | pygame for Pristern: a real window, a "while" game loop, events, drawing, images, text and .wav sound.
+pyqt5 | PyQt5 for Pristern: the widgets of PyQt5 on top of pyqt and qtwidgets
+pyqt6 | PyQt6 for Pristern: the widgets of PyQt6 on top of pyqt and qtwidgets
+qtwidgets | qtwidgets: more widgets for pyqt. Put each one with layout.addWidget(x.widget)
+queue | queue: Queue (first in, first out), LifoQueue and PriorityQueue
+random | 
+secrets | secrets: secure random numbers for passwords and tokens
+shlex | shlex: split a command line the way a shell does
+shutil | like Python's shutil. Works in pristern.exe (the browser has no folders).
+sqlite | In pristern.exe this is the real SQLite. The browser and Android page have no SQLite,
+sqlite3 | Real SQLite, used like Python's sqlite3. Works in pristern.exe (not in the browser or Android page).
+statistics | 
+string | string: ready made sets of characters, and substitute
+struct | like Python's struct. There is no bytes type: bytes are a list of numbers 0..255.
+subprocess | like Python's subprocess: run, check_output, call, check_call, getoutput.
+sys | like Python's sys: argv, platform, exit. In the browser platform is "web".
+text | 
+textwrap | textwrap: wrap, fill, indent, dedent, shorten
+timeit | timeit: measure how long a function takes, in seconds
+tkwidgets | tkwidgets: more widgets built from Window, Label, Button and Entry
+turtle | 
+unittest | unittest: small tests for your programs
+urllib | urllib: take a web address apart
+uuid | uuid: random identifiers (version 4)
+xml | like Python's xml.etree.ElementTree
+zipfile | like Python's zipfile: real zip files. Works in pristern.exe (not in the browser).

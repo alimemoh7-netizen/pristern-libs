@@ -1,0 +1,94 @@
+# ppm: install Pristern libraries from inside a program (like pip). Computer only.
+#   import ppm
+#   ppm.install("csv")                 # or ppm.install("csv", "math")
+#   ptprint(ppm.search("json"))        # names in the online repository
+#   ppm.show()                         # what is on this computer
+# Libraries come from PRISTERN_REPO (default: the pristern-libs repository on GitHub).
+import _ppm
+
+def _ppm_names(a, b, c, d, e):
+    if (is_list(a)):
+        return a
+    return [x for x in [a, b, c, d, e] if x != ""]
+
+class _Ppm:
+    # returns True when every library was installed
+    def install(self, a, b="", c="", d="", e=""):
+        return _ppm_run("install", _ppm_names(a, b, c, d, e)) == 0
+
+    # only downloaded libraries can be removed, not the ones that came with the language
+    def uninstall(self, a, b="", c="", d="", e=""):
+        return _ppm_run("remove", _ppm_names(a, b, c, d, e)) == 0
+
+    def remove(self, name):
+        return self.uninstall(name)
+
+    # update() with no name updates everything
+    def update(self, a="", b="", c="", d="", e=""):
+        return _ppm_run("update", _ppm_names(a, b, c, d, e)) == 0
+
+    def upgrade(self, name=""):
+        return self.update(name)
+
+    def list(self):
+        return [row[0] for row in _ppm_list()]
+
+    def installed(self, name):
+        return name in self.list()
+
+    # {"name", "where": "bundled" or "downloaded", "path", "about"}; None if not installed
+    def info(self, name):
+        for row in _ppm_list():
+            if (row[0] == name):
+                let about = ""
+                with open(row[2]) as f:
+                    let first = f.read().split("\n")[0]
+                    if (first.startswith("#")):
+                        about = first[1:].strip()
+                return {"name": name, "where": row[1], "path": row[2], "about": about}
+        return None
+
+    def show(self):
+        for row in _ppm_list():
+            ptprint(row[0] + "  (" + row[1] + ")")
+
+    # everything in the repository: {name: description}
+    def available(self):
+        let out = {}
+        for line in _ppm_index().split("\n"):
+            let k = line.find("|")
+            if (k > 0):
+                out[line[:k].strip()] = line[k + 1:].strip()
+        return out
+
+    def search(self, word=""):
+        let w = word.lower()
+        let found = []
+        for name, about in self.available().items():
+            if (w in name.lower() or w in about.lower()):
+                found.append(name)
+        return found
+
+    # writes the downloaded libraries to a file, one name per line
+    def freeze(self, path="requirements.txt"):
+        let names = [row[0] for row in _ppm_list() if row[1] == "downloaded"]
+        with open(path, "w") as f:
+            f.write("".join([n + "\n" for n in names]))
+        return names
+
+    def install_requirements(self, path="requirements.txt"):
+        let names = []
+        with open(path) as f:
+            for line in f.read().split("\n"):
+                let n = line.strip()
+                if (n != "" and not n.startswith("#")):
+                    names.append(n)
+        if (len(names) == 0):
+            return True
+        return self.install(names)
+
+    # a Python package, for "from python import ..." (needs Python on the computer)
+    def python(self, name, action="install"):
+        return _ppm_python([action, name]) == 0
+
+let ppm = _Ppm()
