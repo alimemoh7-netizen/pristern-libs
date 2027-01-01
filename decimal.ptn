@@ -1,0 +1,84 @@
+# like Python's decimal: exact decimal numbers, ROUND_HALF_EVEN, precision 28.
+# There is no operator overloading, so use methods:
+#   from decimal import Decimal
+#   let total = Decimal("0.1").add("0.2")        # 0.3
+#   ptprint(total.quantize("0.01"))              # 0.30
+# add sub mul div floordiv mod quantize compare eq lt le gt ge neg abs
+import _decimal_
+
+let _decimal_context = [28]
+
+def setprecision(n):
+    _decimal_context[0] = n
+
+def _dec_text(v):
+    if (is_number(v)):
+        return str(v)
+    if (is_text(v)):
+        return v
+    return v.text
+
+def _dec_make(op, a, b):
+    let d = Decimal()
+    d.text = _decimal(op, a, _dec_text(b), _decimal_context[0])
+    d.__shown__ = d.text
+    return d
+
+class Decimal:
+    def init(self, value="0"):
+        self.text = _decimal("parse", _dec_text(value), "0", _decimal_context[0])
+        self.__shown__ = self.text
+
+    def add(self, other):
+        return _dec_make("add", self.text, other)
+
+    def sub(self, other):
+        return _dec_make("sub", self.text, other)
+
+    def mul(self, other):
+        return _dec_make("mul", self.text, other)
+
+    def div(self, other):
+        return _dec_make("div", self.text, other)
+
+    def floordiv(self, other):
+        return _dec_make("floordiv", self.text, other)
+
+    def mod(self, other):
+        return _dec_make("mod", self.text, other)
+
+    def quantize(self, other):
+        return _dec_make("quantize", self.text, other)
+
+    def neg(self):
+        return _dec_make("neg", self.text, "0")
+
+    def abs(self):
+        return _dec_make("abs", self.text, "0")
+
+    def compare(self, other):
+        return _decimal("cmp", self.text, _dec_text(other), _decimal_context[0])
+
+    def eq(self, other):
+        return self.compare(other) == 0
+
+    def lt(self, other):
+        return self.compare(other) < 0
+
+    def le(self, other):
+        return self.compare(other) <= 0
+
+    def gt(self, other):
+        return self.compare(other) > 0
+
+    def ge(self, other):
+        return self.compare(other) >= 0
+
+    def to_float(self):
+        return float(self.text)
+
+    def to_int(self):
+        return int(float(self.text))
+
+    def to_str(self):
+        return self.text

@@ -1,0 +1,178 @@
+# like Python's xml.etree.ElementTree
+#   from xml.etree import ElementTree
+#   let root = ElementTree.fromstring("<a><b id='1'>x</b></a>")
+#   for b in root.findall("b"):
+#       ptprint(b.get("id"), b.text)
+# paths: "tag", "a/b", "*", ".//tag". No namespaces and no XPath filters.
+import _xml
+
+def _xml_escape(s):
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+def _xml_attr(s):
+    return _xml_escape(s).replace("\"", "&quot;").replace("\r", "&#13;").replace("\n", "&#10;").replace("\t", "&#09;")
+
+def _xml_build(node):
+    let e = Element(node[0], node[1])
+    if (node[2] != ""):
+        e.text = node[2]
+    if (node[3] != ""):
+        e.tail = node[3]
+    for child in node[4]:
+        e.children.append(_xml_build(child))
+    return e
+
+class Element:
+    def init(self, tag, attrib={}):
+        self.tag = tag
+        self.attrib = {}
+        for k, v in attrib.items():
+            self.attrib[k] = v
+        self.text = None
+        self.tail = None
+        self.children = []
+
+    def get(self, key, default=None):
+        return self.attrib.get(key, default)
+
+    def set(self, key, value):
+        self.attrib[key] = value
+
+    def keys(self):
+        return list(self.attrib.keys())
+
+    def items(self):
+        return list(self.attrib.items())
+
+    def append(self, child):
+        self.children.append(child)
+
+    def remove(self, child):
+        let kept = []
+        let done = False
+        for c in self.children:
+            if (not done and c.uid_is(child)):
+                done = True
+            else:
+                kept.append(c)
+        if (not done):
+            error("element is not a child")
+        self.children = kept
+
+    def uid_is(self, other):
+        return ElementTree.tostring(self) == ElementTree.tostring(other)
+
+    def _walk(self, out):
+        out.append(self)
+        for c in self.children:
+            c._walk(out)
+
+    def iter(self, tag=None):
+        let every = []
+        self._walk(every)
+        return [e for e in every if tag is None or tag == "*" or e.tag == tag]
+
+    def findall(self, path):
+        let found = [self]
+        let parts = path.split("/")
+        let deep = False
+        for part in parts:
+            if (part == "."):
+                continue
+            if (part == ""):
+                deep = True
+                continue
+            let next = []
+            for e in found:
+                let pool = e.children
+                if (deep):
+                    pool = e.iter()[1:]
+                for c in pool:
+                    if (part == "*" or c.tag == part):
+                        next.append(c)
+            found = next
+            deep = False
+        return found
+
+    def find(self, path):
+        let found = self.findall(path)
+        if (len(found) == 0):
+            return None
+        return found[0]
+
+    def findtext(self, path, default=None):
+        let e = self.find(path)
+        if (e is None):
+            return default
+        if (e.text is None):
+            return ""
+        return e.text
+
+    def _write(self, out):
+        let open = "<" + self.tag
+        for k, v in self.attrib.items():
+            open += " " + k + "=\"" + _xml_attr(str(v)) + "\""
+        let has_text = self.text is not None and self.text != ""
+        if (has_text or len(self.children) > 0):
+            out.append(open + ">")
+            if (has_text):
+                out.append(_xml_escape(str(self.text)))
+            for c in self.children:
+                c._write(out)
+            out.append("</" + self.tag + ">")
+        else:
+            out.append(open + " />")
+        if (self.tail is not None):
+            out.append(_xml_escape(str(self.tail)))
+
+def SubElement(parent, tag, attrib={}):
+    let e = Element(tag, attrib)
+    parent.children.append(e)
+    return e
+
+class XMLTree:
+    def init(self, root):
+        self.root = root
+
+    def getroot(self):
+        return self.root
+
+    def find(self, path):
+        return self.root.find(path)
+
+    def findall(self, path):
+        return self.root.findall(path)
+
+    def iter(self, tag=None):
+        return self.root.iter(tag)
+
+    def write(self, path, encoding="utf-8", xml_declaration=False):
+        let text = ElementTree.tostring(self.root)
+        if (xml_declaration):
+            text = "<?xml version='1.0' encoding='" + encoding + "'?>\n" + text
+        with open(path, "w") as f:
+            f.write(text)
+
+class _ElementTree:
+    def fromstring(self, text):
+        return _xml_build(_xml_parse(text))
+
+    def parse(self, path):
+        with open(path) as f:
+            return XMLTree(self.fromstring(f.read()))
+
+    def tostring(self, element, encoding="unicode"):
+        let out = []
+        element._write(out)
+        return "".join(out)
+
+    def Element(self, tag, attrib={}):
+        return Element(tag, attrib)
+
+    def SubElement(self, parent, tag, attrib={}):
+        return SubElement(parent, tag, attrib)
+
+    def ElementTree(self, root):
+        return XMLTree(root)
+
+let ElementTree = _ElementTree()

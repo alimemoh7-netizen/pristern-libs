@@ -1,0 +1,356 @@
+# like Python's argparse (the common parts)
+#   import argparse
+#   let parser = argparse.ArgumentParser(description="adds numbers")
+#   parser.add_argument("numbers", type=int, nargs="+")
+#   parser.add_argument("-v", "--verbose", action="store_true")
+#   let args = parser.parse_args()
+#   ptprint(args.numbers, args.verbose)
+# run: pristern app.ptn 1 2 3 -v
+# actions: store, store_true, store_false, count, append. No subcommands.
+import _sys
+
+class Namespace:
+    def init(self):
+        self.__shown__ = "Namespace()"
+
+def _ap_show(v):
+    if (is_text(v)):
+        return "'" + v + "'"
+    return str(v)
+
+def _ap_is_number(s):
+    if (len(s) > 1 and s[0] == "-"):
+        s = s[1:]
+    if (s == ""):
+        return False
+    for c in s.replace(".", "0"):
+        if (c not in "0123456789"):
+            return False
+    return True
+
+class ArgumentParser:
+    def init(self, prog="", description="", epilog=""):
+        self.prog = prog
+        if (prog == ""):
+            let argv = _sys_argv()
+            if (len(argv) > 0):
+                self.prog = argv[0].replace("\\", "/").split("/")[-1]
+        self.description = description
+        self.epilog = epilog
+        self.options = []
+        self.positionals = []
+
+    def add_argument(self, name, long="", type=None, default=None, help="", action="store", required=False, choices=None, nargs=None, dest="", metavar=""):
+        let flags = []
+        if (name.startswith("-")):
+            flags.append(name)
+            if (long != ""):
+                flags.append(long)
+        let spec = {"flags": flags, "type": type, "default": default, "help": help, "action": action, "required": required, "choices": choices, "nargs": nargs}
+        let key = dest
+        if (key == ""):
+            if (len(flags) == 0):
+                key = name
+            else:
+                let best = flags[0]
+                for f in flags:
+                    if (f.startswith("--")):
+                        best = f
+                        break
+                key = best.lstrip("-").replace("-", "_")
+        spec["dest"] = key
+        let show = metavar
+        if (show == ""):
+            if (choices is not None):
+                show = "{" + ",".join([str(c) for c in choices]) + "}"
+            elif (len(flags) == 0):
+                show = key
+            else:
+                show = key.upper()
+        spec["metavar"] = show
+        if (action == "store_true" and default is None):
+            spec["default"] = False
+        if (action == "store_false" and default is None):
+            spec["default"] = True
+        if (len(flags) == 0):
+            self.positionals.append(spec)
+        else:
+            self.options.append(spec)
+
+    def _takes_value(self, spec):
+        return spec["action"] == "store" or spec["action"] == "append"
+
+    def _values_text(self, spec):
+        let m = spec["metavar"]
+        let n = spec["nargs"]
+        if (n is None):
+            return m
+        if (n == "?"):
+            return "[" + m + "]"
+        if (n == "*"):
+            return "[" + m + " ...]"
+        if (n == "+"):
+            return m + " [" + m + " ...]"
+        return " ".join([m for k in range(n)])
+
+    def format_usage(self):
+        let parts = ["usage:", self.prog, "[-h]"]
+        for s in self.options:
+            let t = s["flags"][0]
+            if (self._takes_value(s)):
+                t += " " + self._values_text(s)
+            if (not s["required"]):
+                t = "[" + t + "]"
+            parts.append(t)
+        let named = []
+        for s in self.positionals:
+            named.append(self._values_text(s))
+        # long usage lines wrap like Python
+        let line = " ".join(parts + named)
+        if (len(line) <= 78):
+            return line
+        let margin = " " * (len(self.prog) + 8)
+        let lines = []
+        line = "usage: " + self.prog
+        for part in parts[2:]:
+            if (len(line) + len(part) + 1 > 78):
+                lines.append(line)
+                line = margin + part
+            else:
+                line += " " + part
+        if (len(named) > 0):
+            if (len(line) + len(" ".join(named)) + 1 > 78):
+                lines.append(line)
+                line = margin + " ".join(named)
+            else:
+                line += " " + " ".join(named)
+        lines.append(line)
+        return "\n".join(lines)
+
+    def _row(self, left, help):
+        if (help == ""):
+            return "  " + left
+        if (len(left) <= 20):
+            return "  " + left + " " * (22 - len(left)) + help
+        return "  " + left + "\n" + " " * 24 + help
+
+    def format_help(self):
+        let lines = [self.format_usage()]
+        if (self.description != ""):
+            lines.append("")
+            lines.append(self.description)
+        if (len(self.positionals) > 0):
+            lines.append("")
+            lines.append("positional arguments:")
+            for s in self.positionals:
+                lines.append(self._row(s["metavar"], s["help"]))
+        lines.append("")
+        lines.append("options:")
+        lines.append(self._row("-h, --help", "show this help message and exit"))
+        for s in self.options:
+            let names = ", ".join(s["flags"])
+            if (self._takes_value(s)):
+                names += " " + self._values_text(s)
+            lines.append(self._row(names, s["help"]))
+        if (self.epilog != ""):
+            lines.append("")
+            lines.append(self.epilog)
+        return "\n".join(lines)
+
+    def print_help(self):
+        ptprint(self.format_help())
+
+    def print_usage(self):
+        ptprint(self.format_usage())
+
+    def error(self, message):
+        ptprint(self.format_usage())
+        ptprint(self.prog + ": error: " + message)
+        let done = _sys_exit(2)
+
+    def _convert(self, spec, text):
+        let t = spec["type"]
+        let label = spec["metavar"] if len(spec["flags"]) == 0 else "/".join(spec["flags"])
+        let value = text
+        if (t is not None):
+            let name = t if is_text(t) else ""
+            try:
+                if (name == "int"):
+                    value = int(text)
+                elif (name == "float"):
+                    value = float(text)
+                elif (name != "str"):
+                    value = t(text)
+            except:
+                let shown = name
+                if (name == ""):
+                    shown = str(t).replace("<function ", "").replace("<fn:", "").replace(">", "")
+                self.error("argument " + label + ": invalid " + shown + " value: '" + text + "'")
+        if (spec["choices"] is not None and value not in spec["choices"]):
+            let all = ", ".join([_ap_show(c) for c in spec["choices"]])
+            self.error("argument " + label + ": invalid choice: " + _ap_show(value) + " (choose from " + all + ")")
+        return value
+
+    def _find(self, flag):
+        for s in self.options:
+            if (flag in s["flags"]):
+                return s
+        if (flag.startswith("--")):
+            let close = []
+            for s in self.options:
+                for f in s["flags"]:
+                    if (f.startswith(flag)):
+                        close.append(s)
+            if (len(close) == 1):
+                return close[0]
+        return None
+
+    def _is_flag(self, text):
+        return len(text) > 1 and text.startswith("-") and not _ap_is_number(text)
+
+    def parse_args(self, args=None):
+        let words = args
+        if (words is None):
+            words = _sys_argv()[1:]
+        let values = {}
+        for s in self.positionals + self.options:
+            values[s["dest"]] = s["default"]
+        let seen = []
+        let free = []
+        let i = 0
+        let only_free = False
+        while (i < len(words)):
+            let w = words[i]
+            i += 1
+            if (not only_free and w == "--"):
+                only_free = True
+                continue
+            if (only_free or not self._is_flag(w)):
+                free.append(w)
+                continue
+            if (w == "-h" or w == "--help"):
+                self.print_help()
+                let done = _sys_exit(0)
+            let attached = None
+            let flag = w
+            if (w.startswith("--") and "=" in w):
+                let k = w.find("=")
+                flag = w[:k]
+                attached = w[k + 1:]
+            let s = self._find(flag)
+            if (s is None and not w.startswith("--") and len(w) > 2):
+                let first = self._find(w[:2])
+                if (first is not None):
+                    s = first
+                    flag = w[:2]
+                    if (self._takes_value(first)):
+                        attached = w[2:]
+                    else:
+                        words = words[:i] + ["-" + w[2:]] + words[i:]
+            if (s is None):
+                self.error("unrecognized arguments: " + w)
+            seen.append(s["dest"])
+            let action = s["action"]
+            if (action == "store_true"):
+                values[s["dest"]] = True
+            elif (action == "store_false"):
+                values[s["dest"]] = False
+            elif (action == "count"):
+                let old = values[s["dest"]]
+                values[s["dest"]] = (0 if old is None else old) + 1
+            else:
+                let label = "/".join(s["flags"])
+                let n = s["nargs"]
+                let taken = []
+                if (attached is not None):
+                    taken.append(attached)
+                else:
+                    let most = 1
+                    if (n == "*" or n == "+"):
+                        most = len(words)
+                    elif (n is not None and n != "?"):
+                        most = n
+                    while (i < len(words) and len(taken) < most and not self._is_flag(words[i])):
+                        taken.append(words[i])
+                        i += 1
+                let result = None
+                if (n is None):
+                    if (len(taken) != 1):
+                        self.error("argument " + label + ": expected one argument")
+                    result = self._convert(s, taken[0])
+                elif (n == "?"):
+                    if (len(taken) == 1):
+                        result = self._convert(s, taken[0])
+                else:
+                    if (n == "+" and len(taken) == 0):
+                        self.error("argument " + label + ": expected at least one argument")
+                    if (n != "+" and n != "*" and len(taken) != n):
+                        self.error("argument " + label + ": expected " + str(n) + " arguments")
+                    result = [self._convert(s, t) for t in taken]
+                if (action == "append"):
+                    let old = values[s["dest"]]
+                    values[s["dest"]] = ([] if old is None else old) + [result]
+                else:
+                    values[s["dest"]] = result
+
+        # positional words: each takes what it needs and leaves enough for the ones after it
+        let at = 0
+        let missing = []
+        for k in range(len(self.positionals)):
+            let s = self.positionals[k]
+            let reserve = 0
+            for later in self.positionals[k + 1:]:
+                let m = later["nargs"]
+                if (m is None or m == "+"):
+                    reserve += 1
+                elif (m != "*" and m != "?"):
+                    reserve += m
+            let have = len(free) - at - reserve
+            if (have < 0):
+                have = 0
+            let n = s["nargs"]
+            if (n == "+" and have == 0 and at < len(free)):
+                have = 1
+            if (n is None):
+                if (at < len(free)):
+                    values[s["dest"]] = self._convert(s, free[at])
+                    at += 1
+                else:
+                    missing.append(s["metavar"])
+            elif (n == "?"):
+                if (have > 0):
+                    values[s["dest"]] = self._convert(s, free[at])
+                    at += 1
+            else:
+                let count = have
+                if (n != "*" and n != "+"):
+                    count = n
+                if (at + count > len(free) or (n == "+" and count == 0)):
+                    missing.append(s["metavar"])
+                else:
+                    if (n != "*" or count > 0):
+                        values[s["dest"]] = [self._convert(s, t) for t in free[at:at + count]]
+                    else:
+                        values[s["dest"]] = [] if s["default"] is None else s["default"]
+                    at += count
+        for s in self.options:
+            if (s["required"] and s["dest"] not in seen):
+                missing.append("/".join(s["flags"]))
+        if (len(missing) > 0):
+            self.error("the following arguments are required: " + ", ".join(missing))
+        if (at < len(free)):
+            self.error("unrecognized arguments: " + " ".join(free[at:]))
+
+        let space = Namespace()
+        let shown = []
+        for key, value in values.items():
+            let done = _setattr(space, key, value)
+            shown.append(key + "=" + _ap_show(value))
+        space.__shown__ = "Namespace(" + ", ".join(shown) + ")"
+        return space
+
+class _Argparse:
+    def ArgumentParser(self, prog="", description="", epilog=""):
+        return ArgumentParser(prog, description, epilog)
+
+let argparse = _Argparse()

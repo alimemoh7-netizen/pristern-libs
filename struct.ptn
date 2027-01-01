@@ -1,0 +1,31 @@
+# like Python's struct. There is no bytes type: bytes are a list of numbers 0..255.
+#   import struct
+#   let data = struct.pack("<IH", 1000, 7)
+#   let n, k = struct.unpack("<IH", data)
+# pack takes up to 12 values; use pack_list(format, [values]) for more.
+import _struct
+
+class _Struct:
+    def pack(self, fmt, a="__no", b="__no", c="__no", d="__no", e="__no", f="__no", g="__no", h="__no", i="__no", j="__no", k="__no", m="__no"):
+        let values = []
+        for v in [a, b, c, d, e, f, g, h, i, j, k, m]:
+            if (v != "__no"):
+                values.append(v)
+        return _struct_pack(fmt, values)
+
+    def pack_list(self, fmt, values):
+        return _struct_pack(fmt, values)
+
+    def unpack(self, fmt, data):
+        return _struct_unpack(fmt, data)
+
+    def calcsize(self, fmt):
+        return _struct_size(fmt)
+
+    def read_file(self, path):
+        return _bytes_read(path)
+
+    def write_file(self, path, data):
+        return _bytes_write(path, data)
+
+let struct = _Struct()

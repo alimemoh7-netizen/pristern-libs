@@ -1,0 +1,22 @@
+# like Python's pickle: None, True/False, numbers, texts, lists, tuples, dictionaries.
+# Files are compatible with Python. Loading never runs code (classes are refused).
+# pickle.dump and pickle.load take a file name:
+#   pickle.dump(data, "save.pkl")
+#   let data = pickle.load("save.pkl")
+import _pickle
+import _struct
+
+class _Pickle:
+    def dumps(self, value):
+        return _pickle_dumps(value)
+
+    def loads(self, data):
+        return _pickle_loads(data)
+
+    def dump(self, value, path):
+        let done = _bytes_write(path, _pickle_dumps(value))
+
+    def load(self, path):
+        return _pickle_loads(_bytes_read(path))
+
+let pickle = _Pickle()

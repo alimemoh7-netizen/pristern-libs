@@ -1,0 +1,48 @@
+# like Python's subprocess: run, check_output, call, check_call, getoutput.
+# Output is always text. There is no Popen and no timeout.
+#   import subprocess
+#   let r = subprocess.run(["git", "--version"], capture_output=True)
+#   ptprint(r.returncode, r.stdout)
+import _proc
+
+class CompletedProcess:
+    def init(self, args, returncode, stdout, stderr):
+        self.args = args
+        self.returncode = returncode
+        self.stdout = stdout
+        self.stderr = stderr
+
+    def check_returncode(self):
+        if (self.returncode != 0):
+            error("CalledProcessError: " + str(self.args) + " returned " + str(self.returncode))
+
+class _Subprocess:
+    def run(self, args, capture_output=False, text=True, shell=False, input=None, check=False, encoding="utf-8"):
+        let data = "" if input is None else input
+        let out = _proc_run(args, shell, capture_output, data, input is not None)
+        let stdout = out[1] if capture_output else None
+        let stderr = out[2] if capture_output else None
+        let done = CompletedProcess(args, out[0], stdout, stderr)
+        if (check):
+            done.check_returncode()
+        return done
+
+    def check_output(self, args, text=True, shell=False, input=None, encoding="utf-8"):
+        let done = self.run(args, True, True, shell, input, True)
+        return done.stdout
+
+    def call(self, args, shell=False):
+        return self.run(args, False, True, shell).returncode
+
+    def check_call(self, args, shell=False):
+        let done = self.run(args, False, True, shell, None, True)
+        return done.returncode
+
+    def getoutput(self, command):
+        let done = self.run(command, True, True, True)
+        let out = done.stdout + done.stderr
+        if (out.endswith("\n")):
+            out = out[:-1]
+        return out
+
+let subprocess = _Subprocess()

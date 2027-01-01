@@ -1,29 +1,137 @@
-# logging: messages with a level, to the screen or to a file
-let _log = {"level": 30, "file": ""}
+# like Python's logging: levels, format, file. Messages go to the screen (Python uses stderr).
+#   import logging
+#   logging.basicConfig(level=logging.DEBUG, format="%(asctime)s %(levelname)s %(message)s", filename="app.log")
+#   logging.info("started")
+#   let log = logging.getLogger("net")
+#   log.warning("slow: %s", 12)
+import time
+
 let DEBUG = 10
 let INFO = 20
 let WARNING = 30
 let ERROR = 40
 let CRITICAL = 50
-def basicConfig(level=30, filename=""):
-    _log["level"] = level
-    _log["file"] = filename
-def _log_write(level, name, message):
-    if (level < _log["level"]):
-        return
-    let line = name + ":root:" + str(message)
+let _log = {"level": 30, "file": "", "format": "%(levelname)s:%(name)s:%(message)s"}
+let _loggers = {}
+let _log_names = {10: "DEBUG", 20: "INFO", 30: "WARNING", 40: "ERROR", 50: "CRITICAL"}
+
+def _log_config(level, filename, format, filemode):
+    if (level is not None):
+        _log["level"] = level
+    if (filename is not None):
+        _log["file"] = filename
+    if (format is not None):
+        _log["format"] = format
+    if (filename is not None and filemode == "w"):
+        with open(filename, "w") as f:
+            f.write("")
+
+def _log_write(level, name, message, a, b, c):
+    let text = str(message)
+    for v in [a, b, c]:
+        if (v is not None):
+            let s = text.find("%s")
+            let d = text.find("%d")
+            let k = s
+            if (s < 0 or (d >= 0 and d < s)):
+                k = d
+            if (k >= 0):
+                text = text[:k] + str(v) + text[k + 2:]
+    let line = _log["format"].replace("%(levelname)s", _log_names.get(level, "Level " + str(level))).replace("%(name)s", name)
+    if ("%(asctime)s" in line):
+        line = line.replace("%(asctime)s", now() + ",000")
+    line = line.replace("%(message)s", text)
     if (_log["file"] == ""):
         ptprint(line)
         return
     with open(_log["file"], "a") as f:
         f.write(line + "\n")
+
+class Logger:
+    def init(self, name):
+        self.name = name
+        self.level = 0
+
+    def setLevel(self, level):
+        self.level = level
+
+    def isEnabledFor(self, level):
+        return level >= (self.level if self.level != 0 else _log["level"])
+
+    def log(self, level, message, a=None, b=None, c=None):
+        if (self.isEnabledFor(level)):
+            _log_write(level, self.name, message, a, b, c)
+
+    def debug(self, message, a=None, b=None, c=None):
+        self.log(10, message, a, b, c)
+
+    def info(self, message, a=None, b=None, c=None):
+        self.log(20, message, a, b, c)
+
+    def warning(self, message, a=None, b=None, c=None):
+        self.log(30, message, a, b, c)
+
+    def error(self, message, a=None, b=None, c=None):
+        self.log(40, message, a, b, c)
+
+    def critical(self, message, a=None, b=None, c=None):
+        self.log(50, message, a, b, c)
+
+class _Logging:
+    def init(self):
+        self.DEBUG = 10
+        self.INFO = 20
+        self.WARNING = 30
+        self.ERROR = 40
+        self.CRITICAL = 50
+        self.root = Logger("root")
+
+    def basicConfig(self, level=None, filename=None, format=None, filemode="a"):
+        _log_config(level, filename, format, filemode)
+
+    def getLogger(self, name="root"):
+        if (name == "root"):
+            return self.root
+        if (name not in _loggers):
+            _loggers[name] = Logger(name)
+        return _loggers[name]
+
+    def log(self, level, message, a=None, b=None, c=None):
+        self.root.log(level, message, a, b, c)
+
+    def debug(self, message, a=None, b=None, c=None):
+        self.root.log(10, message, a, b, c)
+
+    def info(self, message, a=None, b=None, c=None):
+        self.root.log(20, message, a, b, c)
+
+    def warning(self, message, a=None, b=None, c=None):
+        self.root.log(30, message, a, b, c)
+
+    def error(self, message, a=None, b=None, c=None):
+        self.root.log(40, message, a, b, c)
+
+    def critical(self, message, a=None, b=None, c=None):
+        self.root.log(50, message, a, b, c)
+
+let logging = _Logging()
+
+# short names kept for older programs
+def basicConfig(level=30, filename=""):
+    _log["level"] = level
+    _log["file"] = filename
+
 def log_debug(message):
-    _log_write(10, "DEBUG", message)
+    logging.root.log(10, message)
+
 def log_info(message):
-    _log_write(20, "INFO", message)
+    logging.root.log(20, message)
+
 def log_warning(message):
-    _log_write(30, "WARNING", message)
+    logging.root.log(30, message)
+
 def log_error(message):
-    _log_write(40, "ERROR", message)
+    logging.root.log(40, message)
+
 def log_critical(message):
-    _log_write(50, "CRITICAL", message)
+    logging.root.log(50, message)
