@@ -1,0 +1,72 @@
+# like Python's smtplib (sends with curl, which comes with Windows)
+#   import smtplib
+#   from email.message import EmailMessage
+#   let server = smtplib.SMTP("smtp.gmail.com", 587)
+#   server.starttls()
+#   server.login("me@gmail.com", "app password")
+#   server.send_message(msg)
+#   server.quit()
+# The connection is made when a message is sent, so a wrong password shows up then.
+import _net
+import email
+
+class SMTP:
+    def init(self, host, port=25, timeout=60):
+        self.host = host
+        self.port = port
+        self.timeout = timeout
+        self.secure = False
+        self.tls = False
+        self.user = ""
+        self.password = ""
+
+    def ehlo(self):
+        return
+
+    def starttls(self):
+        self.tls = True
+
+    def login(self, user, password):
+        self.user = user
+        self.password = password
+
+    def _send(self, sender, to, headers, body, subtype):
+        if (is_text(to)):
+            to = [to]
+        let scheme = "smtps://" if self.secure else "smtp://"
+        let done = _web_mail(scheme + self.host + ":" + str(self.port), self.tls, self.user, self.password, sender, to, headers, body, subtype, self.timeout)
+
+    # message is the whole text: headers, an empty line, then the body
+    def sendmail(self, sender, to, message):
+        self._send(sender, to, None, message, "plain")
+
+    def send_message(self, msg, from_addr=None, to_addrs=None):
+        let sender = msg.get("From") if from_addr is None else from_addr
+        let to = to_addrs
+        if (to is None):
+            to = []
+            for name in ["To", "Cc", "Bcc"]:
+                let line = msg.get(name)
+                if (line is not None):
+                    to = to + [part.strip() for part in line.split(",")]
+        if (sender is None or len(to) == 0):
+            error("set the From and To headers first")
+        let shown = [h for h in msg.headers if h[0].lower() != "bcc"]
+        self._send(sender, to, shown, msg.body, msg.subtype)
+
+    def quit(self):
+        self.password = ""
+
+def SMTP_SSL(host, port=465, timeout=60):
+    let server = SMTP(host, port, timeout)
+    server.secure = True
+    return server
+
+class _Smtplib:
+    def SMTP(self, host, port=25, timeout=60):
+        return SMTP(host, port, timeout)
+
+    def SMTP_SSL(self, host, port=465, timeout=60):
+        return SMTP_SSL(host, port, timeout)
+
+let smtplib = _Smtplib()

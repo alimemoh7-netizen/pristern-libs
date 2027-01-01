@@ -1,0 +1,94 @@
+# like Python's socket (TCP, IPv4). There is no bytes type: recv() gives a list of numbers,
+# recv_text() gives a text. send() and sendall() take a text or a list.
+#   import socket
+#   let s = socket.create_connection(("example.com", 80))
+#   s.sendall("GET / HTTP/1.0\r\nHost: example.com\r\n\r\n")
+#   ptprint(s.recv_text(4096))
+#   s.close()
+import _net
+
+class Socket:
+    def init(self, handle=0):
+        self.handle = handle
+        self.host = ""
+        self.port = 0
+        self.timeout = None
+
+    def settimeout(self, seconds):
+        self.timeout = seconds
+        if (self.handle != 0):
+            let done = _sock_timeout(self.handle, seconds)
+
+    def setsockopt(self, level, option, value):
+        return
+
+    def connect(self, address):
+        self.handle = _sock_connect(address[0], address[1], self.timeout)
+
+    def bind(self, address):
+        self.host = address[0]
+        self.port = address[1]
+
+    def listen(self, backlog=5):
+        self.handle = _sock_listen(self.host, self.port, backlog)
+        if (self.timeout is not None):
+            let done = _sock_timeout(self.handle, self.timeout)
+
+    def _check(self):
+        if (self.handle == 0):
+            error("the socket is not connected")
+
+    def accept(self):
+        self._check()
+        let got = _sock_accept(self.handle)
+        return (Socket(got[0]), (got[1], got[2]))
+
+    def getsockname(self):
+        self._check()
+        return (self.host if self.host != "" else "0.0.0.0", _sock_port(self.handle))
+
+    def send(self, data):
+        self._check()
+        return _sock_send(self.handle, data)
+
+    def sendall(self, data):
+        let done = self.send(data)
+
+    def recv(self, size=4096):
+        self._check()
+        return _sock_recv(self.handle, size, False)
+
+    def recv_text(self, size=4096):
+        self._check()
+        return _sock_recv(self.handle, size, True)
+
+    def close(self):
+        if (self.handle != 0):
+            let done = _sock_close(self.handle)
+        self.handle = 0
+
+class _SocketModule:
+    def init(self):
+        self.AF_INET = 2
+        self.SOCK_STREAM = 1
+        self.SOL_SOCKET = 1
+        self.SO_REUSEADDR = 2
+
+    def socket(self, family=2, kind=1):
+        if (family != 2 or kind != 1):
+            error("only TCP over IPv4 is supported")
+        return Socket()
+
+    def create_connection(self, address, timeout=None):
+        let s = Socket()
+        s.timeout = timeout
+        s.connect(address)
+        return s
+
+    def decode(self, data):
+        return _bytes_text(data)
+
+    def encode(self, text):
+        return _text_bytes(text)
+
+let socket = _SocketModule()

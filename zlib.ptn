@@ -1,0 +1,24 @@
+# like Python's zlib. There is no bytes type: compressed data is a list of numbers 0..255.
+# compress() takes a text or a list of bytes. decompress() gives bytes; use text() for a text.
+#   import zlib
+#   let small = zlib.compress("hello " * 100)
+#   ptprint(len(small), zlib.text(small))
+import _z
+
+class _Zlib:
+    def compress(self, data, level=6):
+        return _z_compress(data, "zlib")
+
+    def decompress(self, data):
+        return _z_decompress(data, "zlib", False)
+
+    def text(self, data):
+        return _z_decompress(data, "zlib", True)
+
+    def crc32(self, data):
+        return _z_crc32(data)
+
+    def adler32(self, data):
+        return _z_adler32(data)
+
+let zlib = _Zlib()

@@ -1,0 +1,180 @@
+# like Python's http.server. Classes are not values here, so give HTTPServer an object:
+#   from http.server import HTTPServer, BaseHTTPRequestHandler
+#   class Hello(BaseHTTPRequestHandler):
+#       def do_GET(self):
+#           self.send_response(200)
+#           self.send_header("Content-Type", "text/plain; charset=utf-8")
+#           self.end_headers()
+#           self.wfile.write("hello " + self.path)
+#   let server = HTTPServer(("127.0.0.1", 8000), Hello())     # note: Hello()
+#   server.serve_forever()
+# To share a folder:  HTTPServer(("", 8000), SimpleHTTPRequestHandler(".")).serve_forever()
+# "" listens on all addresses, so other devices on your network can connect.
+# One request is handled at a time.
+import _net
+import urllib
+
+class _Reader:
+    def init(self, body):
+        self.body = body
+
+    def read(self, size=-1):
+        return _bytes_text(self.body if size < 0 else self.body[:size])
+
+    def read_bytes(self):
+        return self.body
+
+class _Writer:
+    def init(self, handle):
+        self.handle = handle
+
+    def write(self, data):
+        let done = _sock_send(self.handle, data)
+
+class BaseHTTPRequestHandler:
+    def send_response(self, code, message=""):
+        let names = {200: "OK", 201: "Created", 204: "No Content", 301: "Moved Permanently", 302: "Found", 304: "Not Modified", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed", 500: "Internal Server Error", 501: "Not Implemented"}
+        if (message == ""):
+            message = names.get(code, "")
+        self.status = code
+        self._head = "HTTP/1.0 " + str(code) + " " + message + "\r\nServer: Pristern\r\nConnection: close\r\n"
+
+    def send_header(self, name, value):
+        let line = name + ": " + str(value)
+        if ("\r" in line or "\n" in line):
+            error("a line break is not allowed in a header")
+        self._head += line + "\r\n"
+
+    def end_headers(self):
+        let done = _sock_send(self.handle, self._head + "\r\n")
+        self.sent = True
+
+    def send_error(self, code, message=""):
+        self.send_response(code, message)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(str(code) + " " + message)
+
+    def log_message(self, text):
+        ptprint(self.client_address[0] + " - \"" + text + "\" " + str(self.status))
+
+    def do_GET(self):
+        self.send_error(501, "Unsupported method")
+
+    def do_POST(self):
+        self.send_error(501, "Unsupported method")
+
+    def do_PUT(self):
+        self.send_error(501, "Unsupported method")
+
+    def do_DELETE(self):
+        self.send_error(501, "Unsupported method")
+
+    def do_PATCH(self):
+        self.send_error(501, "Unsupported method")
+
+    def do_OPTIONS(self):
+        self.send_error(501, "Unsupported method")
+
+    def do_HEAD(self):
+        self.send_error(501, "Unsupported method")
+
+    def _handle(self, server, handle, address, got):
+        self.server = server
+        self.handle = handle
+        self.client_address = address
+        self.command = got[0]
+        self.path = got[1]
+        self.request_version = got[2]
+        self.headers = Headers(got[3])
+        self.rfile = _Reader(got[4])
+        self.wfile = _Writer(handle)
+        self.status = 0
+        self.sent = False
+        self._head = ""
+        try:
+            if (self.command == "GET"):
+                self.do_GET()
+            elif (self.command == "POST"):
+                self.do_POST()
+            elif (self.command == "HEAD"):
+                self.do_HEAD()
+            elif (self.command == "PUT"):
+                self.do_PUT()
+            elif (self.command == "DELETE"):
+                self.do_DELETE()
+            elif (self.command == "PATCH"):
+                self.do_PATCH()
+            elif (self.command == "OPTIONS"):
+                self.do_OPTIONS()
+            else:
+                self.send_error(501, "Unsupported method")
+        except as problem:
+            ptprint("error in the request handler: " + str(problem))
+            if (not self.sent):
+                self.send_error(500, "Internal Server Error")
+        self.log_message(self.command + " " + self.path + " " + self.request_version)
+
+class SimpleHTTPRequestHandler(BaseHTTPRequestHandler):
+    def init(self, directory="."):
+        self.directory = directory
+
+    def do_GET(self):
+        self.status = _http_file(self.handle, self.directory, self.path, False)
+        self.sent = True
+
+    def do_HEAD(self):
+        self.status = _http_file(self.handle, self.directory, self.path, True)
+        self.sent = True
+
+class HTTPServer:
+    def init(self, address, handler):
+        self.handler = handler
+        self.handle = _sock_listen(address[0], address[1], 20)
+        self.server_port = _sock_port(self.handle)
+        self.server_address = (address[0], self.server_port)
+        self.running = False
+        self.timeout = None
+
+    def handle_request(self):
+        if (self.timeout is not None):
+            let done = _sock_timeout(self.handle, self.timeout)
+        let got = _sock_accept(self.handle)
+        let client = got[0]
+        try:
+            let parts = _http_read(client)
+            if (len(parts) > 0):
+                self.handler._handle(self, client, (got[1], got[2]), parts)
+        except as problem:
+            ptprint("connection error: " + str(problem))
+        let closed = _sock_close(client)
+
+    def serve_forever(self):
+        self.running = True
+        while (self.running):
+            self.handle_request()
+
+    def shutdown(self):
+        self.running = False
+
+    def server_close(self):
+        let done = _sock_close(self.handle)
+
+class _HttpServerModule:
+    def HTTPServer(self, address, handler):
+        return HTTPServer(address, handler)
+
+    def SimpleHTTPRequestHandler(self, directory="."):
+        return SimpleHTTPRequestHandler(directory)
+
+    # like "python -m http.server"
+    def serve(self, port=8000, directory="."):
+        let server = HTTPServer(("", port), SimpleHTTPRequestHandler(directory))
+        ptprint("Serving " + directory + " on http://localhost:" + str(server.server_port))
+        server.serve_forever()
+
+class _Http:
+    def init(self):
+        self.server = _HttpServerModule()
+
+let http = _Http()

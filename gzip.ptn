@@ -1,0 +1,73 @@
+# like Python's gzip; files work with Python and other tools.
+#   import gzip
+#   gzip.write_text("log.gz", "line one\n")
+#   ptprint(gzip.read_text("log.gz"))
+#   let f = gzip.open("log.gz", "a")
+#   f.write("line two\n")
+#   f.close()
+# compress() gives a list of bytes; text(data) turns compressed bytes back into a text.
+import _z
+
+class GzipFile:
+    def init(self, path, mode):
+        self.path = path
+        self.parts = []
+        self.writing = "w" in mode or "a" in mode
+        self.append = "a" in mode
+        self.binary = "b" in mode
+        self.closed = False
+
+    def write(self, data):
+        if (not self.writing):
+            error("the file is open for reading")
+        self.parts.append(data)
+
+    def read(self):
+        return _gz_read(self.path, not self.binary)
+
+    def readlines(self):
+        let lines = _gz_read(self.path, True).split("\n")
+        if (lines[-1] == ""):
+            lines = lines[:-1]
+            return [line + "\n" for line in lines]
+        return [line + "\n" for line in lines[:-1]] + [lines[-1]]
+
+    def close(self):
+        if (self.writing and not self.closed):
+            let data = []
+            if (self.binary):
+                for p in self.parts:
+                    data = data + p
+            else:
+                data = "".join(self.parts)
+            let done = _gz_write(self.path, data, self.append)
+        self.closed = True
+
+class _Gzip:
+    def compress(self, data, level=9):
+        return _z_compress(data, "gzip")
+
+    def decompress(self, data):
+        return _z_decompress(data, "gzip", False)
+
+    def text(self, data):
+        return _z_decompress(data, "gzip", True)
+
+    def open(self, path, mode="r"):
+        return GzipFile(path, mode)
+
+    def read_text(self, path):
+        return _gz_read(path, True)
+
+    def write_text(self, path, text):
+        let done = _gz_write(path, text, False)
+
+    # compress one file into path + ".gz", and back
+    def compress_file(self, source, target=""):
+        if (target == ""):
+            target = source + ".gz"
+        with open(source) as f:
+            let done = _gz_write(target, f.read(), False)
+        return target
+
+let gzip = _Gzip()

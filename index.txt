@@ -13,16 +13,19 @@ database |
 datetime | 
 decimal | like Python's decimal: exact decimal numbers, ROUND_HALF_EVEN, precision 28.
 difflib | difflib: compare two texts or two lists of lines
+email | like Python's email.message.EmailMessage, used with smtplib
 fnmatch | fnmatch: match file names against * ? [abc] [!abc]
 fractions | fractions: exact fractions
 functools | functools: reduce, partial1, compose, Memo
 gamekit | gamekit: sprites, collisions and buttons for the game screen
 glob | glob: find files by pattern, like "data/*.csv". ** is not supported
 graphlib | graphlib: put tasks in order, each one after the tasks it needs
+gzip | like Python's gzip; files work with Python and other tools.
 hashlib | hashlib: md5, sha1 and sha256. Correct results, but slow for long texts
 heapq | heapq: smallest item first
 hmac | hmac: signed hashes with md5, sha1 or sha256
 html | html: escape and unescape
+http | like Python's http.server. Classes are not values here, so give HTTPServer an object:
 itertools | itertools: results are lists
 kivywidgets | kivywidgets: more widgets for kivy. Put each one with layout.add_widget(x.widget)
 lists | 
@@ -47,6 +50,8 @@ random |
 secrets | secrets: secure random numbers for passwords and tokens
 shlex | shlex: split a command line the way a shell does
 shutil | like Python's shutil. Works in pristern.exe (the browser has no folders).
+smtplib | like Python's smtplib (sends with curl, which comes with Windows)
+socket | like Python's socket (TCP, IPv4). There is no bytes type: recv() gives a list of numbers,
 sqlite | In pristern.exe this is the real SQLite. The browser and Android page have no SQLite,
 sqlite3 | Real SQLite, used like Python's sqlite3. Works in pristern.exe (not in the browser or Android page).
 statistics | 
@@ -54,6 +59,7 @@ string | string: ready made sets of characters, and substitute
 struct | like Python's struct. There is no bytes type: bytes are a list of numbers 0..255.
 subprocess | like Python's subprocess: run, check_output, call, check_call, getoutput.
 sys | like Python's sys: argv, platform, exit. In the browser platform is "web".
+tarfile | like Python's tarfile: .tar and .tar.gz (no bz2 or xz). Files work with Python.
 text | 
 textwrap | textwrap: wrap, fill, indent, dedent, shorten
 timeit | timeit: measure how long a function takes, in seconds
@@ -64,3 +70,4 @@ urllib | urllib: take a web address apart
 uuid | uuid: random identifiers (version 4)
 xml | like Python's xml.etree.ElementTree
 zipfile | like Python's zipfile: real zip files. Works in pristern.exe (not in the browser).
+zlib | like Python's zlib. There is no bytes type: compressed data is a list of numbers 0..255.

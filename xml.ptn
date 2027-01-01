@@ -39,10 +39,10 @@ class Element:
         self.attrib[key] = value
 
     def keys(self):
-        return list(self.attrib.keys())
+        return [k for k in self.attrib.keys()]
 
     def items(self):
-        return list(self.attrib.items())
+        return [(k, v) for k, v in self.attrib.items()]
 
     def append(self, child):
         self.children.append(child)

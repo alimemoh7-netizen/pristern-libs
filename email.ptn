@@ -1,0 +1,37 @@
+# like Python's email.message.EmailMessage, used with smtplib
+#   from email.message import EmailMessage
+#   let msg = EmailMessage()
+#   msg.set_header("Subject", "مرحبا")
+#   msg.set_header("From", "me@example.com")
+#   msg.set_header("To", "you@example.com")
+#   msg.set_content("text of the message")
+# msg["Subject"] = ... is not available: use set_header.
+
+class EmailMessage:
+    def init(self):
+        self.headers = []
+        self.body = ""
+        self.subtype = "plain"
+
+    def add_header(self, name, value):
+        self.headers.append([name, str(value)])
+
+    def set_header(self, name, value):
+        let kept = [h for h in self.headers if h[0].lower() != name.lower()]
+        kept.append([name, str(value)])
+        self.headers = kept
+
+    def get(self, name, default=None):
+        for h in self.headers:
+            if (h[0].lower() == name.lower()):
+                return h[1]
+        return default
+
+    def set_content(self, text, subtype="plain"):
+        self.body = text
+        self.subtype = subtype
+
+def MIMEText(text, subtype="plain", charset="utf-8"):
+    let msg = EmailMessage()
+    msg.set_content(text, subtype)
+    return msg

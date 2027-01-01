@@ -31,3 +31,153 @@ def parse_qs(query):
             out[key] = []
         out[key].append(part[i + 1:].replace("+", " "))
     return out
+
+# ---------- urllib.parse and urllib.request (requests work in pristern.exe) ----------
+#   from urllib import request, parse
+#   let r = request.urlopen("https://example.com/?" + parse.urlencode({"q": "مرحبا"}))
+#   ptprint(r.status, r.read())
+# read() gives a text (there is no bytes type), read_bytes() gives a list of numbers.
+import _net
+
+def quote(text, safe="/"):
+    return _url_quote(str(text), safe, False)
+
+def quote_plus(text, safe=""):
+    return _url_quote(str(text), safe, True)
+
+def unquote(text):
+    return _url_unquote(text, False)
+
+def unquote_plus(text):
+    return _url_unquote(text, True)
+
+def urlencode(values, doseq=False):
+    let parts = []
+    let pairs = values
+    if (not is_list(values)):
+        pairs = [(k, v) for k, v in values.items()]
+    for pair in pairs:
+        let many = [pair[1]]
+        if (doseq and is_list(pair[1])):
+            many = pair[1]
+        for v in many:
+            parts.append(quote_plus(pair[0]) + "=" + quote_plus(v))
+    return "&".join(parts)
+
+class Headers:
+    def init(self, rows):
+        self.rows = rows
+
+    def get(self, name, default=None):
+        let wanted = name.lower()
+        for row in self.rows:
+            if (row[0].lower() == wanted):
+                return row[1]
+        return default
+
+    def items(self):
+        return [(row[0], row[1]) for row in self.rows]
+
+    def keys(self):
+        return [row[0] for row in self.rows]
+
+class Response:
+    def init(self, url, status, headers, body):
+        self.url = url
+        self.status = status
+        self.code = status
+        self.headers = Headers(headers)
+        self.body = body
+
+    def read(self):
+        return self.body
+
+    def read_bytes(self):
+        return _text_bytes(self.body)
+
+    def json(self):
+        return from_json(self.body)
+
+    def getcode(self):
+        return self.status
+
+    def geturl(self):
+        return self.url
+
+    def getheader(self, name, default=None):
+        return self.headers.get(name, default)
+
+    def close(self):
+        return
+
+class Request:
+    def init(self, url, data=None, headers={}, method=None):
+        self.full_url = url
+        self.data = data
+        self.headers = {}
+        for k, v in headers.items():
+            self.headers[k] = v
+        self.method = method
+
+    def add_header(self, key, value):
+        self.headers[key] = value
+
+def _open_url(url, data, timeout, output):
+    let req = url
+    if (is_text(url)):
+        req = Request(url, data)
+    elif (data is not None):
+        req.data = data
+    let method = req.method
+    if (method is None):
+        method = "GET" if req.data is None else "POST"
+    let rows = [[k, v] for k, v in req.headers.items()]
+    let got = _web_request(method, req.full_url, rows, req.data, timeout, output)
+    if (got[0] >= 400):
+        error("HTTPError " + str(got[0]) + ": " + req.full_url)
+    return Response(req.full_url, got[0], got[1], got[2])
+
+class _UrlRequest:
+    def urlopen(self, url, data=None, timeout=None):
+        return _open_url(url, data, timeout, "")
+
+    def urlretrieve(self, url, filename):
+        let got = _open_url(url, None, 600, filename)
+        return (filename, got.headers)
+
+    def Request(self, url, data=None, headers={}, method=None):
+        return Request(url, data, headers, method)
+
+class _UrlParse:
+    def urlparse(self, url):
+        return urlparse(url)
+
+    def parse_qs(self, query):
+        return parse_qs(query)
+
+    def quote(self, text, safe="/"):
+        return quote(text, safe)
+
+    def quote_plus(self, text, safe=""):
+        return quote_plus(text, safe)
+
+    def unquote(self, text):
+        return unquote(text)
+
+    def unquote_plus(self, text):
+        return unquote_plus(text)
+
+    def urlencode(self, values, doseq=False):
+        return urlencode(values, doseq)
+
+class _Urllib:
+    def init(self):
+        self.request = _UrlRequest()
+        self.parse = _UrlParse()
+
+let urllib = _Urllib()
+let request = urllib.request
+let parse = urllib.parse
+
+def urlopen(url, data=None, timeout=None):
+    return _open_url(url, data, timeout, "")

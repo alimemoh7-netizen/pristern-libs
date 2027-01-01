@@ -1,0 +1,74 @@
+# like Python's tarfile: .tar and .tar.gz (no bz2 or xz). Files work with Python.
+#   import tarfile
+#   let t = tarfile.open("backup.tar.gz", "w:gz")
+#   t.add("photos")
+#   t.close()
+#   let r = tarfile.open("backup.tar.gz")
+#   ptprint(r.getnames())
+#   r.extractall("restored")
+import _tar
+
+class TarFile:
+    def init(self, name, mode):
+        self.name = name
+        self.writing = mode.startswith("w")
+        self.gz = mode.endswith(":gz")
+        self.rows = []
+        self.closed = False
+
+    def add(self, path, arcname=""):
+        if (not self.writing):
+            error("the archive is open for reading")
+        if (arcname == ""):
+            arcname = path.replace("\\", "/").rstrip("/")
+            if (len(arcname) > 1 and arcname[1] == ":"):
+                arcname = arcname[2:].lstrip("/")
+        self.rows.append([arcname, path, True])
+
+    # put a text (or list of bytes) in the archive without a file on disk
+    def addtext(self, arcname, data):
+        if (not self.writing):
+            error("the archive is open for reading")
+        self.rows.append([arcname, data, False])
+
+    def getnames(self):
+        return [row[0] for row in _tar_list(self.name)]
+
+    # [{"name", "size", "isdir"}]
+    def getmembers(self):
+        return [{"name": row[0], "size": row[1], "isdir": row[2] == "dir"} for row in _tar_list(self.name)]
+
+    def read(self, name):
+        return _tar_read(self.name, name, True)
+
+    def readbytes(self, name):
+        return _tar_read(self.name, name, False)
+
+    def extractall(self, path="."):
+        let done = _tar_extract(self.name, path, [])
+
+    def extract(self, member, path="."):
+        let done = _tar_extract(self.name, path, [member])
+
+    def close(self):
+        if (self.writing and not self.closed):
+            let done = _tar_write(self.name, self.gz, self.rows)
+        self.closed = True
+
+class _Tarfile:
+    def open(self, name, mode="r"):
+        let kind = mode.split(":")[0]
+        if (kind != "r" and kind != "w"):
+            error("mode must be r, w or w:gz")
+        if (mode.endswith(":bz2") or mode.endswith(":xz")):
+            error("only .tar and .tar.gz are supported")
+        return TarFile(name, mode)
+
+    def is_tarfile(self, path):
+        try:
+            let done = _tar_list(path)
+            return True
+        except:
+            return False
+
+let tarfile = _Tarfile()
